@@ -10,11 +10,12 @@ Dates are planning targets, not estimates or guarantees. Complete acceptance cri
 - Acceptance: public HTTPS `/api/health` returns 200, migrations applied, one app instance, DB not publicly exposed, volume mounted and writable with data surviving redeploy, logs safe, documented URL and setup. If hosting access or trial is blocked, report and continue local implementation; no need to delay T02.
 
 ## 8 December — T02 Auth and devices (P0)
-- [ ] Admin login/logout/me, session middleware, origin guard, role checks, rate limits, pairing code and atomic pairing, device list/revoke. Secure cookie configuration and no secret logs.
-- Acceptance: valid login, invalid password generic 401, missing/expired session 401, foreign Origin 403, device write 403, two paired devices independently usable, revoked device immediately 401, code expires and concurrent double redemption succeeds exactly once, logout clears current session, family B device invisible to family A. Test with real DB and Supertest agents; test cookies in browser via dev proxy.
+- [x] Admin login/logout/me, session middleware, origin guard, role checks, rate limits, pairing code and atomic pairing, device list/revoke. Secure cookie configuration and no secret logs.
+- Acceptance: valid login, invalid password generic 401, missing/expired session 401, foreign Origin 403, device write 403, two paired devices independently usable, revoked device 401 on its next authorization check after revocation commits, code expires and concurrent double redemption succeeds exactly once, logout clears current session, family B device invisible to family A. Test with real DB and Supertest agents and verify cookies in a browser via the dev proxy.
 
 ## 9 December — T03 Storage + photos/categories (P0)
 - [ ] Local storage, bounded temp uploads, Sharp transform, protected media, category CRUD, photo CRUD/filtering, single-file POST supports client multi-upload. Consistent date and sort semantics; cleanup on failures.
+- Authenticate every private content and media endpoint. Require `ADMIN` before upload parsing or processing. Scope every database query involving family-owned resources to the authenticated `familyId`.
 - Acceptance: all six accepted image formats fixtures, static first frame/page, correct orientation, stripped metadata, no upscaling, thumbnail/main WebP; reject SVG, fake file, huge file/pixels; failed DB write cleans new files; foreign family IDs 404 on content/media/category association; category delete preserves photos; batch of separate valid/invalid uploads preserves successful ones; device reads only. Restart container preserves media and rows.
 
 ## 10 December — T04 Family + music (P0)

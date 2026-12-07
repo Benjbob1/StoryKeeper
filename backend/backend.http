@@ -1,2 +1,112 @@
-GET http://localhost:3000/api/health
+@origin = http://localhost:3000
+
+### Health
+GET {{origin}}/api/health
 Accept: application/json
+
+### Admin login with the local IntelliJ environment
+# @no-log
+# @no-cookie-jar
+< {%
+  request.variables.set("loginPayload", JSON.stringify({
+    email: request.environment.get("adminEmail"),
+    password: request.environment.get("adminPassword")
+  }));
+%}
+POST {{origin}}/api/auth/login
+Origin: {{origin}}
+Content-Type: application/json
+
+{{loginPayload}}
+
+> {%
+  client.global.clear("skAdminCookie");
+  if (response.status === 200) {
+    client.global.set("skAdminCookie", response.headers.valueOf("Set-Cookie").split(";")[0]);
+  }
+%}
+
+### Admin identity
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/auth/me
+Cookie: {{skAdminCookie}}
+
+### Create a one-time pairing code
+# @no-log
+# @no-cookie-jar
+POST {{origin}}/api/auth/link-codes
+Origin: {{origin}}
+Cookie: {{skAdminCookie}}
+
+> {%
+  client.global.clear("skLinkCode");
+  if (response.status === 201) client.global.set("skLinkCode", response.body.data.code);
+%}
+
+### Pair a fictional tablet in a separate session
+# @no-log
+# @no-cookie-jar
+POST {{origin}}/api/auth/pair
+Origin: {{origin}}
+Content-Type: application/json
+
+{ "code": "{{skLinkCode}}", "name": "Manual Test Tablet" }
+
+> {%
+  if (response.status === 201) {
+    client.global.set("skTabletCookie", response.headers.valueOf("Set-Cookie").split(";")[0]);
+    client.global.set("skTabletId", response.body.data.id);
+    client.global.clear("skLinkCode");
+  }
+%}
+
+### Tablet identity
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/auth/me
+Cookie: {{skTabletCookie}}
+
+### Tablet cannot generate a pairing code (403)
+# @no-log
+# @no-cookie-jar
+POST {{origin}}/api/auth/link-codes
+Origin: {{origin}}
+Cookie: {{skTabletCookie}}
+
+### Admin lists devices
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/devices
+Cookie: {{skAdminCookie}}
+
+### Admin revokes the paired tablet
+# @no-log
+# @no-cookie-jar
+DELETE {{origin}}/api/devices/{{skTabletId}}
+Origin: {{origin}}
+Cookie: {{skAdminCookie}}
+
+### Revoked tablet session is rejected (401)
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/auth/me
+Cookie: {{skTabletCookie}}
+
+> {%
+  if (response.status === 401) {
+    client.global.clear("skTabletCookie");
+    client.global.clear("skTabletId");
+  }
+%}
+
+### Log out the admin
+# @no-log
+# @no-cookie-jar
+POST {{origin}}/api/auth/logout
+Origin: {{origin}}
+Cookie: {{skAdminCookie}}
+
+> {%
+  if (response.status === 204) client.global.clear("skAdminCookie");
+%}

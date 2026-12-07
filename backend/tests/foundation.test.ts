@@ -20,7 +20,8 @@ if (target.hostname !== "127.0.0.1" || target.pathname !== "/storykeeper_test") 
 
 const database = createDatabase(testUrl.data);
 const origin = "http://localhost:3000";
-const app = createApp(database, origin);
+const config = { APP_ORIGIN: origin, PAIRING_SECRET: randomBytes(32).toString("base64url") };
+const app = createApp(database, config);
 const families = [randomUUID(), randomUUID()];
 const [familyA, familyB] = families;
 const emailA = `${familyA}@storykeeper.example`;
@@ -69,7 +70,7 @@ describe("foundation HTTP", () => {
     unavailable.pathname = `/missing_${randomUUID()}`;
     const disconnected = createDatabase(unavailable.href);
     try {
-      await request(createApp(disconnected, origin)).get("/api/health").expect("Cache-Control", "no-store")
+      await request(createApp(disconnected, config)).get("/api/health").expect("Cache-Control", "no-store")
         .expect(503, { error: { code: "DATABASE_UNAVAILABLE", message: "Database unavailable." } });
     } finally {
       await disconnected.$disconnect();
@@ -91,7 +92,7 @@ describe("foundation HTTP", () => {
 
   it("accepts Railway-style health probes without trusting forwarded headers", async () => {
     const publicOrigin = "https://storykeeper.example";
-    const productionApp = createApp(database, publicOrigin);
+    const productionApp = createApp(database, { ...config, APP_ORIGIN: publicOrigin });
     expect(productionApp.get("trust proxy")).toBe(false);
     await request(productionApp).get("/api/health").set("Host", "healthcheck.railway.app")
       .expect(200, { data: { status: "ok" } });

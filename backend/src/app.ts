@@ -1,20 +1,34 @@
 import express from "express";
 import helmet from "helmet";
+import type { readConfig } from "./config.ts";
 import type { PrismaClient } from "./generated/prisma/client.ts";
 import { handleError, HttpError } from "./middleware/errors.ts";
+import { parseCookies, sessionMiddleware } from "./middleware/session.ts";
+import { authRoutes } from "./modules/auth/routes.ts";
+import { deviceRoutes } from "./modules/devices/routes.ts";
 
-export function createApp(database: Pick<PrismaClient, "$queryRaw">, appOrigin: string) {
+export function createApp(database: PrismaClient, config: Pick<ReturnType<typeof readConfig>, "APP_ORIGIN" | "PAIRING_SECRET">) {
   const app = express();
   app.disable("x-powered-by");
+  app.set("trust proxy", false);
   app.use(helmet());
 
   app.use("/api", (request, _response, next) => {
     const safe = ["GET", "HEAD", "OPTIONS"].includes(request.method);
-    if (!safe && request.get("Origin") !== appOrigin) {
+    if (!safe && request.get("Origin") !== config.APP_ORIGIN) {
       throw new HttpError(403, "FORBIDDEN_ORIGIN", "Request origin is forbidden.");
     }
     next();
   });
+
+  app.use("/api", parseCookies);
+  app.use(["/api/auth", "/api/devices"], (_request, response, next) => {
+    response.set("Cache-Control", "no-store");
+    next();
+  });
+  const requireSession = sessionMiddleware(database);
+  app.use("/api/auth", authRoutes(database, config, requireSession));
+  app.use("/api/devices", deviceRoutes(database, requireSession));
 
   app.get("/api/health", async (_request, response) => {
     response.set("Cache-Control", "no-store");

@@ -1,4 +1,9 @@
 import type { ErrorRequestHandler } from "express";
+import { ZodError } from "zod";
+
+const invalidBodyTypes = new Set([
+  "entity.parse.failed", "entity.too.large", "request.size.invalid", "charset.unsupported", "encoding.unsupported",
+]);
 
 export class HttpError extends Error {
   constructor(readonly status: number, readonly code: string, message: string) {
@@ -14,6 +19,14 @@ export const handleError: ErrorRequestHandler = (error: unknown, _request, respo
 
   if (error instanceof HttpError) {
     response.status(error.status).json({ error: { code: error.code, message: error.message } });
+    return;
+  }
+
+  if (error instanceof ZodError || (
+    error && typeof error === "object" && "type" in error &&
+    typeof error.type === "string" && invalidBodyTypes.has(error.type)
+  )) {
+    response.status(400).json({ error: { code: "INVALID_INPUT", message: "Invalid request." } });
     return;
   }
 

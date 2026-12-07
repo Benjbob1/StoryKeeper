@@ -33,9 +33,24 @@ npm run db:seed
 npm run dev
 ```
 
-The seed creates a fictional demo family, demo admin, two categories, and default slideshow settings. Use the same demo email when rerunning the seed. It preserves any existing password and settings. The PostgreSQL development data lives in a named volume, and the host media directory is `backend/media-data/`.
+The seed creates a fictional demo family, demo admin, two categories, and default slideshow settings. New demo admin passwords require at least 15 characters. Rerunning the seed with the same email preserves the existing password and settings. The PostgreSQL development data lives in a named volume, and the host media directory is `backend/media-data/`.
 
 From a second terminal, run `curl.exe -i http://localhost:3000/api/health` or send the request in [backend/backend.http](backend/backend.http) using IntelliJ IDEA. A ready database returns HTTP 200 with `{"data":{"status":"ok"}}`. An unavailable database returns HTTP 503 with a JSON error.
+
+### Try authentication in IntelliJ IDEA
+
+Create a `local` environment in `backend/http-client.private.env.json` and set `adminEmail` and `adminPassword` to your fictional local seed credentials.
+
+```json
+{
+  "local": {
+    "adminEmail": "",
+    "adminPassword": ""
+  }
+}
+```
+
+Open `backend/backend.http`, choose **Run with → local**, and run the blocks in order. Match `@origin` to `APP_ORIGIN` if you changed the local host or port. The requests keep the admin and tablet sessions separate in IntelliJ. Expect 403 when the tablet tries to generate a code and 401 after you revoke it. Run the final logout block to clear the admin session.
 
 ## Run the checks
 

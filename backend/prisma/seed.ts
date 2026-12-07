@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { databaseUrl, loadLocalEnv } from "../src/config.ts";
 import { createDatabase } from "../src/db.ts";
-import { seedDemo } from "./demo.ts";
+import { DemoPasswordError, seedDemo } from "./demo.ts";
 
 loadLocalEnv();
 const seedConfig = z.object({
@@ -20,8 +20,10 @@ const database = createDatabase(DATABASE_URL);
 try {
   await seedDemo(database, "3ed01275-ac4d-441e-ab80-bd019dabcfdb", DEMO_ADMIN_EMAIL, DEMO_ADMIN_PASSWORD);
   console.log("Demo seed complete.");
-} catch {
-  console.error("Demo seed failed. Check migrations and use an email reserved for the demo family.");
+} catch (error) {
+  console.error(error instanceof DemoPasswordError
+    ? error.message
+    : "Demo seed failed. Check migrations and use an email reserved for the demo family.");
   process.exitCode = 1;
 } finally {
   await database.$disconnect();

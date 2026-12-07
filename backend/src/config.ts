@@ -25,6 +25,12 @@ const configSchema = z.object({
   PORT: z.string().regex(/^\d+$/).transform(Number).pipe(z.int().min(1).max(65535)).default(3000),
   MEDIA_ROOT: z.string().trim().min(1),
   PAIRING_SECRET: pairingSecret,
+}).refine((config) => {
+  if (config.NODE_ENV !== "production" || !URL.canParse(config.APP_ORIGIN)) return true;
+  const url = new URL(config.APP_ORIGIN);
+  return url.protocol === "https:" || ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+}, {
+  path: ["APP_ORIGIN"],
 });
 
 export function readConfig(environment: NodeJS.ProcessEnv) {

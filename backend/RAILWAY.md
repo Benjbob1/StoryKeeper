@@ -28,7 +28,17 @@ Use Railway's injected `PORT`. Keep the public domain's target port automatic or
 | `PAIRING_SECRET` | A new secret generated with `node -p "require('node:crypto').randomBytes(32).toString('base64url')"`. Put the result in Railway Variables and keep it out of source, logs, and chat. |
 | `RAILWAY_RUN_UID` | `0` for the volume initialization step. The entrypoint changes only the mount directory to UID/GID 1000 and mode `0700`, then executes the server as `node`. |
 
-Keep the two services in the same Railway environment. Verify PostgreSQL has no public TCP proxy. The pre-deploy command uses the private connection and has no media volume. The app requires neither `TEST_DATABASE_URL` nor `POSTGRES_PASSWORD`. Leave `DEMO_ADMIN_EMAIL` and `DEMO_ADMIN_PASSWORD` out of the service variables. Express proxy trust stays disabled. Unsafe API requests require an exact `Origin` match against `APP_ORIGIN`, independently of `Host` and forwarded headers. Review the proxy trust boundary when implementing T02. [PostgreSQL networking](https://docs.railway.com/databases/postgresql) · [Pre-deploy commands](https://docs.railway.com/deployments/pre-deploy-command) · [Volume permissions](https://docs.railway.com/volumes)
+Keep the two services in the same Railway environment. Verify PostgreSQL has no public TCP proxy. The pre-deploy command uses the private connection and has no media volume. The app requires neither `TEST_DATABASE_URL` nor `POSTGRES_PASSWORD`. Leave `DEMO_ADMIN_EMAIL` and `DEMO_ADMIN_PASSWORD` out of the service variables. [PostgreSQL networking](https://docs.railway.com/databases/postgresql) · [Pre-deploy commands](https://docs.railway.com/deployments/pre-deploy-command) · [Volume permissions](https://docs.railway.com/volumes)
+
+### Authentication rate limits
+
+T02 derives the cookie's `Secure` flag from the configured HTTPS `APP_ORIGIN` and requires an exact `Origin` match for unsafe requests. Express proxy trust is disabled. Login and pairing each allow 10 requests per socket-peer IP per 15 minutes, so clients sharing a Railway peer also share its quota. The separate global pairing limit is 100 requests per 15 minutes per instance.
+
+Railway documents `X-Real-IP` as its client IP header. The public documentation and local tests do not establish which peers this service can trust or what header guarantees apply on every reachable path. Keep the socket-peer limits until those details are verified in an authorized Railway environment using fictional data. [Railway request headers](https://docs.railway.com/networking/public-networking/specs-and-limits#technical-specifications) · [Railway edge networking](https://docs.railway.com/networking/edge-networking) · [Express proxy trust](https://expressjs.com/en/guide/behind-proxies/)
+
+1. Confirm with Railway how to identify the trusted ingress peers and that the ingress overwrites client-supplied `X-Real-IP` values. Include alternate public and private service paths when checking whether a direct peer can reach the app.
+2. Verify that trusted ingress presents the expected client addresses. With a verified, normalized client-IP key, confirm that two distinct clients get independent quotas and client-supplied forwarding headers cannot change the assigned quota. Use the socket peer for traffic outside the trusted boundary.
+3. Verify that the application-wide pairing limit still applies across client addresses and that login, pairing, and logout cookies work in a browser over HTTPS. Keep proxy trust disabled if the ingress boundary cannot be established.
 
 ## Seed the demo once
 
@@ -47,7 +57,7 @@ cd /app
 '
 ```
 
-The seed creates the fictional family, admin, default slideshow settings, and sample categories. Success prints `Demo seed complete.` A repeat with the same email preserves the password and existing settings. Keep the seed separate from the start and pre-deploy commands.
+The seed creates the fictional family, admin, default slideshow settings, and sample categories. Use a generated password of at least 15 characters for a new admin. Success prints `Demo seed complete.` A repeat with the same email preserves the password and existing settings. Keep the seed separate from the start and pre-deploy commands.
 
 ## Live acceptance and recovery
 
