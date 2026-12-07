@@ -59,6 +59,18 @@ cd /app
 
 The seed creates the fictional family, admin, default slideshow settings, and sample categories. Use a generated password of at least 15 characters for a new admin. Success prints `Demo seed complete.` A repeat with the same email preserves the password and existing settings. Keep the seed separate from the start and pre-deploy commands.
 
+## T03 photos and storage smoke test
+
+After T03 is deployed and the fictional demo admin is seeded, run this from the repository root in Windows PowerShell 5.1 or PowerShell 7. The script defaults to the Railway origin above and prompts for the demo admin password without echoing it.
+
+```powershell
+& .\backend\scripts\smoke-t03.ps1
+```
+
+Use `-AdminEmail 'another-demo@storykeeper.example'` for a different demo admin. Use `-BaseUrl http://localhost:3000` to test a local backend whose `APP_ORIGIN` matches. The script embeds a fictional PNG and reports PASS or FAIL for each check. Exit status `0` means the smoke test passed and `1` means a check or cleanup failed.
+
+The script deletes only its temporary photo and category, revokes its tablet, and closes its admin session. The API retains the revoked tablet record in the device list. If cleanup fails, use the displayed fixture marker to identify this run's resources before retrying cleanup.
+
 ## Live acceptance and recovery
 
 1. Confirm the deployment uses the corrected Dockerfile and `npm run db:migrate:deploy` reports success. Check that the backend has one replica, PostgreSQL is private, and both volumes are attached.
