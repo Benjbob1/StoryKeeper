@@ -158,6 +158,7 @@ vite.config.ts.timestamp-*
 
 # IntelliJ IDEA
 .idea/
+http-client.private.env.json
 *.iml
 
 # Visual Studio Code
@@ -181,3 +182,7 @@ backups/
 
 # Additional build output
 build/
+
+# Railway SSH keys
+/railway
+/railway.pub

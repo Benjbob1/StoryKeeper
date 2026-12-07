@@ -1,0 +1,581 @@
+@origin = http://localhost:3000
+
+### Health
+GET {{origin}}/api/health
+Accept: application/json
+
+### Admin login with the local IntelliJ environment
+# @no-log
+# @no-cookie-jar
+< {%
+  request.variables.set("loginPayload", JSON.stringify({
+    email: request.environment.get("adminEmail"),
+    password: request.environment.get("adminPassword")
+  }));
+%}
+POST {{origin}}/api/auth/login
+Origin: {{origin}}
+Content-Type: application/json
+
+{{loginPayload}}
+
+> {%
+  client.global.clear("skAdminCookie");
+  if (response.status === 200) {
+    client.global.set("skAdminCookie", response.headers.valueOf("Set-Cookie").split(";")[0]);
+  }
+%}
+
+### Admin identity
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/auth/me
+Cookie: {{skAdminCookie}}
+
+### Create a one-time pairing code
+# @no-log
+# @no-cookie-jar
+POST {{origin}}/api/auth/link-codes
+Origin: {{origin}}
+Cookie: {{skAdminCookie}}
+
+> {%
+  client.global.clear("skLinkCode");
+  if (response.status === 201) client.global.set("skLinkCode", response.body.data.code);
+%}
+
+### Pair a fictional tablet in a separate session
+# @no-log
+# @no-cookie-jar
+POST {{origin}}/api/auth/pair
+Origin: {{origin}}
+Content-Type: application/json
+
+{ "code": "{{skLinkCode}}", "name": "Manual Test Tablet" }
+
+> {%
+  if (response.status === 201) {
+    client.global.set("skTabletCookie", response.headers.valueOf("Set-Cookie").split(";")[0]);
+    client.global.set("skTabletId", response.body.data.id);
+    client.global.clear("skLinkCode");
+  }
+%}
+
+### Tablet identity
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/auth/me
+Cookie: {{skTabletCookie}}
+
+### Tablet cannot generate a pairing code (403)
+# @no-log
+# @no-cookie-jar
+POST {{origin}}/api/auth/link-codes
+Origin: {{origin}}
+Cookie: {{skTabletCookie}}
+
+### Admin lists devices
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/devices
+Cookie: {{skAdminCookie}}
+
+### Create a category for a fictional test upload
+# @no-log
+# @no-cookie-jar
+POST {{origin}}/api/categories
+Origin: {{origin}}
+Cookie: {{skAdminCookie}}
+Content-Type: application/json
+
+{ "name": "Fictional photo check {{$uuid}}" }
+
+> {%
+  if (response.status === 201) client.global.set("skCategoryId", response.body.data.id);
+%}
+
+### List own categories
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/categories
+Cookie: {{skAdminCookie}}
+
+### Read the fixture category
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/categories/{{skCategoryId}}
+Cookie: {{skTabletCookie}}
+
+### Rename the fixture category
+# @no-log
+# @no-cookie-jar
+PATCH {{origin}}/api/categories/{{skCategoryId}}
+Origin: {{origin}}
+Cookie: {{skAdminCookie}}
+Content-Type: application/json
+
+{ "name": "Renamed fictional photo check {{$uuid}}" }
+
+### Upload one fictional image after generating the file in README.md
+# @no-log
+# @no-cookie-jar
+POST {{origin}}/api/photos
+Origin: {{origin}}
+Cookie: {{skAdminCookie}}
+Content-Type: multipart/form-data; boundary=storykeeper-local-fixture
+
+--storykeeper-local-fixture
+Content-Disposition: form-data; name="image"; filename="fictional-memory.png"
+Content-Type: image/png
+
+< ./uploads/t03-fixture.png
+--storykeeper-local-fixture
+Content-Disposition: form-data; name="categoryId"
+
+{{skCategoryId}}
+--storykeeper-local-fixture
+Content-Disposition: form-data; name="memoryDate"
+
+2024-02-29
+--storykeeper-local-fixture--
+
+> {%
+  if (response.status === 201) client.global.set("skPhotoId", response.body.data.id);
+%}
+
+### Filter photos as a paired tablet
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/photos?categoryId={{skCategoryId}}
+Cookie: {{skTabletCookie}}
+
+### Read photo details as a paired tablet
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/photos/{{skPhotoId}}
+Cookie: {{skTabletCookie}}
+
+### Read the protected WebP (200, private, no-store)
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/photos/{{skPhotoId}}/image
+Cookie: {{skTabletCookie}}
+
+### Read the protected thumbnail (200, private, no-store)
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/photos/{{skPhotoId}}/thumbnail
+Cookie: {{skTabletCookie}}
+
+### Request a thumbnail without a session (401)
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/photos/{{skPhotoId}}/thumbnail
+
+### Tablet cannot edit the photo (403)
+# @no-log
+# @no-cookie-jar
+PATCH {{origin}}/api/photos/{{skPhotoId}}
+Origin: {{origin}}
+Cookie: {{skTabletCookie}}
+Content-Type: application/json
+
+{ "title": "Tablet write check" }
+
+### Admin edits and clears photo metadata
+# @no-log
+# @no-cookie-jar
+PATCH {{origin}}/api/photos/{{skPhotoId}}
+Origin: {{origin}}
+Cookie: {{skAdminCookie}}
+Content-Type: application/json
+
+{ "title": "Edited fictional memory", "memoryDate": null }
+
+### Delete the fixture category (204)
+# @no-log
+# @no-cookie-jar
+DELETE {{origin}}/api/categories/{{skCategoryId}}
+Origin: {{origin}}
+Cookie: {{skAdminCookie}}
+
+### Verify the photo survives with a null category
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/photos/{{skPhotoId}}
+Cookie: {{skAdminCookie}}
+
+### Create a fictional family member
+# @no-log
+# @no-cookie-jar
+POST {{origin}}/api/family
+Origin: {{origin}}
+Cookie: {{skAdminCookie}}
+Content-Type: multipart/form-data; boundary=storykeeper-t04
+
+--storykeeper-t04
+Content-Disposition: form-data; name="image"; filename="fictional-portrait.png"
+Content-Type: image/png
+
+< ./uploads/t03-fixture.png
+--storykeeper-t04
+Content-Disposition: form-data; name="name"
+
+Fictional Robin
+--storykeeper-t04
+Content-Disposition: form-data; name="relationship"
+
+Cousin
+--storykeeper-t04--
+
+> {%
+  if (response.status === 201) client.global.set("skMemberId", response.body.data.id);
+%}
+
+### List family members as a paired tablet
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/family
+Cookie: {{skTabletCookie}}
+
+### Read the fictional member
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/family/{{skMemberId}}
+Cookie: {{skTabletCookie}}
+
+### Edit member metadata as admin
+# @no-log
+# @no-cookie-jar
+PATCH {{origin}}/api/family/{{skMemberId}}
+Origin: {{origin}}
+Cookie: {{skAdminCookie}}
+Content-Type: application/json
+
+{ "relationship": "Sibling", "description": "A fictional demo member" }
+
+### Replace the fictional member's portrait
+# @no-log
+# @no-cookie-jar
+PUT {{origin}}/api/family/{{skMemberId}}/image
+Origin: {{origin}}
+Cookie: {{skAdminCookie}}
+Content-Type: multipart/form-data; boundary=storykeeper-t04
+
+--storykeeper-t04
+Content-Disposition: form-data; name="image"; filename="replacement.png"
+Content-Type: image/png
+
+< ./uploads/t04-replacement.png
+--storykeeper-t04--
+
+### Read the protected portrait as a paired tablet
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/family/{{skMemberId}}/image
+Cookie: {{skTabletCookie}}
+
+### Read the protected portrait thumbnail as a paired tablet
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/family/{{skMemberId}}/thumbnail
+Cookie: {{skTabletCookie}}
+
+### Upload a fictional song with an optional cover
+# @no-log
+# @no-cookie-jar
+POST {{origin}}/api/music
+Origin: {{origin}}
+Cookie: {{skAdminCookie}}
+Content-Type: multipart/form-data; boundary=storykeeper-t04
+
+--storykeeper-t04
+Content-Disposition: form-data; name="audio"; filename="fictional.mp3"
+Content-Type: audio/mpeg
+
+< ./uploads/t04-fixture.mp3
+--storykeeper-t04
+Content-Disposition: form-data; name="title"
+
+Fictional demo audio
+--storykeeper-t04
+Content-Disposition: form-data; name="cover"; filename="fictional-cover.png"
+Content-Type: image/png
+
+< ./uploads/t03-fixture.png
+--storykeeper-t04--
+
+> {%
+  if (response.status === 201) client.global.set("skSongId", response.body.data.id);
+%}
+
+### List songs as a paired tablet
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/music
+Cookie: {{skTabletCookie}}
+
+### Read the fictional song
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/music/{{skSongId}}
+Cookie: {{skTabletCookie}}
+
+### Edit song metadata as admin
+# @no-log
+# @no-cookie-jar
+PATCH {{origin}}/api/music/{{skSongId}}
+Origin: {{origin}}
+Cookie: {{skAdminCookie}}
+Content-Type: application/json
+
+{ "title": "Edited demo audio", "artist": null }
+
+### Replace the fictional album cover
+# @no-log
+# @no-cookie-jar
+PUT {{origin}}/api/music/{{skSongId}}/cover
+Origin: {{origin}}
+Cookie: {{skAdminCookie}}
+Content-Type: multipart/form-data; boundary=storykeeper-t04
+
+--storykeeper-t04
+Content-Disposition: form-data; name="cover"; filename="replacement.png"
+Content-Type: image/png
+
+< ./uploads/t04-replacement.png
+--storykeeper-t04--
+
+### Read the protected album cover
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/music/{{skSongId}}/cover
+Cookie: {{skTabletCookie}}
+
+### Read the protected album cover thumbnail
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/music/{{skSongId}}/thumbnail
+Cookie: {{skTabletCookie}}
+
+### Tablet cannot remove the cover (403)
+# @no-log
+# @no-cookie-jar
+DELETE {{origin}}/api/music/{{skSongId}}/cover
+Origin: {{origin}}
+Cookie: {{skTabletCookie}}
+
+### Remove the cover as admin (204)
+# @no-log
+# @no-cookie-jar
+DELETE {{origin}}/api/music/{{skSongId}}/cover
+Origin: {{origin}}
+Cookie: {{skAdminCookie}}
+
+### Removed cover is unavailable (404)
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/music/{{skSongId}}/cover
+Cookie: {{skTabletCookie}}
+
+### Read the full protected MP3 (200)
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/music/{{skSongId}}/audio
+Cookie: {{skTabletCookie}}
+
+### Read the first 64 bytes (206)
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/music/{{skSongId}}/audio
+Cookie: {{skTabletCookie}}
+Range: bytes=0-63
+
+### Malformed range (416)
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/music/{{skSongId}}/audio
+Cookie: {{skTabletCookie}}
+Range: bytes=20-10
+
+### Unsatisfiable range (416)
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/music/{{skSongId}}/audio
+Cookie: {{skTabletCookie}}
+Range: bytes=99999999-
+
+### MP3 without a session (401)
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/music/{{skSongId}}/audio
+
+### Read and save the original slideshow settings before editing
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/slideshow/settings
+Cookie: {{skAdminCookie}}
+
+> {%
+  if (response.status === 200) client.global.set("skOriginalSlideshow", JSON.stringify(response.body.data));
+%}
+
+### Read the slideshow as admin
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/slideshow
+Cookie: {{skAdminCookie}}
+
+### Update duration and autoplay while preserving the original song
+# @no-log
+# @no-cookie-jar
+PATCH {{origin}}/api/slideshow/settings
+Origin: {{origin}}
+Cookie: {{skAdminCookie}}
+Content-Type: application/json
+
+{ "displayDuration": 12, "autoplay": false }
+
+### Assign the fictional uploaded song
+# @no-log
+# @no-cookie-jar
+PATCH {{origin}}/api/slideshow/settings
+Origin: {{origin}}
+Cookie: {{skAdminCookie}}
+Content-Type: application/json
+
+{ "backgroundSongId": "{{skSongId}}" }
+
+### Clear background music
+# @no-log
+# @no-cookie-jar
+PATCH {{origin}}/api/slideshow/settings
+Origin: {{origin}}
+Cookie: {{skAdminCookie}}
+Content-Type: application/json
+
+{ "backgroundSongId": null }
+
+### Read slideshow on the tablet
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/slideshow
+Cookie: {{skTabletCookie}}
+
+### Read slideshow settings on the tablet
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/slideshow/settings
+Cookie: {{skTabletCookie}}
+
+### Tablet cannot change slideshow settings (403)
+# @no-log
+# @no-cookie-jar
+PATCH {{origin}}/api/slideshow/settings
+Origin: {{origin}}
+Cookie: {{skTabletCookie}}
+Content-Type: application/json
+
+{ "autoplay": true }
+
+### Slideshow without a session (401)
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/slideshow
+
+### Restore the original slideshow settings before deleting fixtures
+# @no-log
+# @no-cookie-jar
+PATCH {{origin}}/api/slideshow/settings
+Origin: {{origin}}
+Cookie: {{skAdminCookie}}
+Content-Type: application/json
+
+{{skOriginalSlideshow}}
+
+> {%
+  if (response.status === 200) client.global.clear("skOriginalSlideshow");
+%}
+
+### Admin revokes the paired tablet
+# @no-log
+# @no-cookie-jar
+DELETE {{origin}}/api/devices/{{skTabletId}}
+Origin: {{origin}}
+Cookie: {{skAdminCookie}}
+
+### Revoked tablet cannot read the previously requested thumbnail (401)
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/photos/{{skPhotoId}}/thumbnail
+Cookie: {{skTabletCookie}}
+
+### Revoked tablet cannot read the family thumbnail (401)
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/family/{{skMemberId}}/thumbnail
+Cookie: {{skTabletCookie}}
+
+### Revoked tablet cannot start a range request (401)
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/music/{{skSongId}}/audio
+Cookie: {{skTabletCookie}}
+Range: bytes=0-63
+
+### Revoked tablet session is rejected (401)
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/auth/me
+Cookie: {{skTabletCookie}}
+
+> {%
+  if (response.status === 401) {
+    client.global.clear("skTabletCookie");
+    client.global.clear("skTabletId");
+  }
+%}
+
+### Delete the fixture photo and both files (204)
+# @no-log
+# @no-cookie-jar
+DELETE {{origin}}/api/photos/{{skPhotoId}}
+Origin: {{origin}}
+Cookie: {{skAdminCookie}}
+
+### Deleted photo media is unavailable (404)
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/photos/{{skPhotoId}}/image
+Cookie: {{skAdminCookie}}
+
+### Delete the fictional member (204)
+# @no-log
+# @no-cookie-jar
+DELETE {{origin}}/api/family/{{skMemberId}}
+Origin: {{origin}}
+Cookie: {{skAdminCookie}}
+
+### Delete the fictional song (204)
+# @no-log
+# @no-cookie-jar
+DELETE {{origin}}/api/music/{{skSongId}}
+Origin: {{origin}}
+Cookie: {{skAdminCookie}}
+
+### Deleted song audio is unavailable (404)
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/music/{{skSongId}}/audio
+Cookie: {{skAdminCookie}}
+
+### Log out the admin
+# @no-log
+# @no-cookie-jar
+POST {{origin}}/api/auth/logout
+Origin: {{origin}}
+Cookie: {{skAdminCookie}}
+
+> {%
+  if (response.status === 204) client.global.clear("skAdminCookie");
+%}

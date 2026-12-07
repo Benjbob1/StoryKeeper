@@ -1,0 +1,43 @@
+import { existsSync } from "node:fs";
+import { z } from "zod";
+
+export function loadLocalEnv() {
+  if (existsSync(".env")) {
+    process.loadEnvFile(".env");
+  }
+}
+
+export const databaseUrl = z.url({ protocol: /^postgres(?:ql)?$/, hostname: /.+/ });
+
+const origin = z.url({ protocol: /^https?$/ }).refine((value) => {
+  return URL.canParse(value) && new URL(value).origin === value;
+});
+
+const pairingSecret = z.string().regex(/^[A-Za-z0-9_-]+$/).refine((value) => {
+  const bytes = Buffer.from(value, "base64url");
+  return bytes.length >= 32 && bytes.toString("base64url") === value;
+});
+
+const configSchema = z.object({
+  DATABASE_URL: databaseUrl,
+  APP_ORIGIN: origin,
+  NODE_ENV: z.enum(["development", "test", "production"]),
+  PORT: z.string().regex(/^\d+$/).transform(Number).pipe(z.int().min(1).max(65535)).default(3000),
+  MEDIA_ROOT: z.string().trim().min(1),
+  PAIRING_SECRET: pairingSecret,
+}).refine((config) => {
+  if (config.NODE_ENV !== "production" || !URL.canParse(config.APP_ORIGIN)) return true;
+  const url = new URL(config.APP_ORIGIN);
+  return url.protocol === "https:" || ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+}, {
+  path: ["APP_ORIGIN"],
+});
+
+export function readConfig(environment: NodeJS.ProcessEnv) {
+  const result = configSchema.safeParse(environment);
+  if (!result.success) {
+    const keys = result.error.issues.map((issue) => issue.path.join("."));
+    throw new Error(`Missing or invalid backend configuration (${keys.join(", ")}).`);
+  }
+  return result.data;
+}
