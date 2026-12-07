@@ -1,12 +1,12 @@
-import { pipeline } from "node:stream/promises";
 import { Router } from "express";
 import type { RequestHandler } from "express";
 import { z } from "zod";
 import type { PrismaClient } from "../../generated/prisma/client.ts";
 import { parseJson, requireEmptyBody, textField } from "../../middleware/input.ts";
 import { authenticated, requireAdmin } from "../../middleware/session.ts";
-import { withPhotoUpload } from "../../storage/image-upload.ts";
+import { imageUpload, requireUpload, withMediaUpload } from "../../storage/image-upload.ts";
 import type { LocalStorage } from "../../storage/local.ts";
+import { sendImage } from "../../storage/media-response.ts";
 import { getCategory } from "../categories/service.ts";
 import { createPhoto, deletePhoto, getPhoto, listPhotos, openPhotoMedia, titleFromFilename, updatePhoto } from "./service.ts";
 
@@ -46,11 +46,12 @@ export function photoRoutes(database: PrismaClient, storage: LocalStorage, requi
 
   router.post("/", requireAdmin, async (request, response) => {
     const actor = authenticated(request).identity;
-    const data = await withPhotoUpload(request, response, storage, async (file, transformImage, signal) => {
+    const data = await withMediaUpload(request, response, storage, [imageUpload], 4, async (files, transformImage, signal) => {
+      const file = requireUpload(files, "image");
       const fields = uploadFields.parse(request.body);
       if (fields.categoryId) await getCategory(database, actor.familyId, fields.categoryId);
       signal.throwIfAborted();
-      const images = await transformImage();
+      const images = await transformImage(file.path);
       const metadata = { ...fields, title: fields.title ?? titleFromFilename(file.originalname) };
       return createPhoto(database, storage, actor, metadata, images, signal);
     });
@@ -73,16 +74,8 @@ export function photoRoutes(database: PrismaClient, storage: LocalStorage, requi
   for (const variant of ["image", "thumbnail"] as const) {
     router.get(`/:id/${variant}`, async (request, response) => {
       const id = z.uuid().parse(request.params.id);
-      const { file, size } = await openPhotoMedia(database, storage, authenticated(request).identity.familyId, id, variant);
-      response.set({
-        "Content-Type": "image/webp", "Content-Length": String(size), "X-Content-Type-Options": "nosniff",
-      });
-      if (request.method === "HEAD") {
-        await file.close();
-        response.end();
-        return;
-      }
-      await pipeline(file.createReadStream(), response);
+      const media = await openPhotoMedia(database, storage, authenticated(request).identity.familyId, id, variant);
+      await sendImage(request, response, media);
     });
   }
   return router;

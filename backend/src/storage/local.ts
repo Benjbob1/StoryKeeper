@@ -1,4 +1,4 @@
-import { constants } from "node:fs";
+import { constants, createReadStream } from "node:fs";
 import { lstat, mkdir, mkdtemp, open, realpath, rmdir, unlink } from "node:fs/promises";
 import { join, relative, resolve } from "node:path";
 
@@ -6,7 +6,7 @@ export function hasErrorCode(error: unknown, code: string) {
   return error instanceof Error && "code" in error && error.code === code;
 }
 
-export const webpKey = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\.webp$/;
+export const mediaKey = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\.(?:webp|mp3)$/;
 
 export class LocalStorage {
   readonly root: string;
@@ -33,17 +33,17 @@ export class LocalStorage {
   }
 
   private async pathFor(key: string) {
-    if (!webpKey.test(key)) throw new Error("Invalid media key.");
+    if (!mediaKey.test(key)) throw new Error("Invalid media key.");
     await this.checkRoot();
     return join(this.root, key);
   }
 
-  async put(key: string, image: Buffer) {
+  async put(key: string, input: Buffer | { path: string }) {
     const path = await this.pathFor(key);
     const file = await open(path, "wx", 0o600);
     try {
       try {
-        await file.writeFile(image);
+        await file.writeFile(Buffer.isBuffer(input) ? input : createReadStream(input.path));
         await file.sync();
       } finally {
         await file.close();
@@ -88,8 +88,9 @@ export class LocalStorage {
   }
 }
 
-export async function removeMedia(storage: LocalStorage, keys: string[]) {
+export async function removeMedia(storage: LocalStorage, keys: (string | null)[]) {
   await Promise.all(keys.map(async (key) => {
+    if (key === null) return;
     try {
       await storage.delete(key);
     } catch {

@@ -65,9 +65,41 @@ Log in and pair a tablet before running the photo and category blocks. Verify th
 
 To check persistence with the Docker backend, restart the local `app` service after uploading the fixture, using `docker compose --env-file .env --profile app restart app`. Repeat the photo detail and both media requests using the existing session before deleting the fixture.
 
+### Try family members and music locally
+
+From `backend`, optionally seed four fictional family members with generated portraits into the local demo family. Rerunning the seed preserves existing member records and portraits.
+
+```powershell
+npm run db:seed -- -- --family-portraits
+```
+
+Generate the ignored IntelliJ fixtures from `backend`. The MP3 encodes about one second of silence.
+
+```powershell
+New-Item -ItemType Directory -Force uploads | Out-Null
+node --input-type=module -e "import sharp from 'sharp'; await sharp({create:{width:840,height:420,channels:3,background:'#49786e'}}).png().toFile('uploads/t03-fixture.png'); await sharp({create:{width:450,height:630,channels:3,background:'#8a5264'}}).png().toFile('uploads/t04-replacement.png')"
+node --input-type=module -e "import {writeFileSync} from 'node:fs'; const frame=Buffer.alloc(417); Buffer.from([255,251,144,192]).copy(frame); writeFileSync('uploads/t04-fixture.mp3',Buffer.concat(Array(45).fill(frame)))"
+```
+
+Log in and pair a tablet in [backend/backend.http](backend/backend.http), then run the family and music blocks. Confirm the tablet can load the portrait and cover WebPs and gets `403` on writes. A full MP3 request returns `200` with `audio/mpeg`. For `Range: bytes=0-63`, expect `206`, `Content-Length: 64` and `Content-Range: bytes 0-63/18765`. Invalid or unsatisfiable ranges return `416` with `Content-Range: bytes */18765`. After revocation, rerun the tablet thumbnail and audio requests and expect `401`. Run the fixture deletion and logout blocks when finished.
+
+To display a thumbnail in a browser before the frontend exists, open the local `/api/health` URL and use DevTools Console to log in. Enter only the fictional local demo credentials when prompted.
+
+```js
+await fetch("/api/auth/login", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ email: prompt("Local demo email"), password: prompt("Local demo password") })
+}).then(response => response.status)
+```
+
+In the same browser profile, open `/api/family`, then open a `thumbnailUrl` from its response. The thumbnail should display as an image. Repeat with an `audioUrl` from `/api/music` to open the browser's audio player. Use an audible fictional MP3 if you want to hear playback. Use a private window with no session to verify that the same URLs return `401`.
+
 ## Private media storage
 
-Each upload accepts one image up to 25 MiB. Clients can send independent requests for multiple photos, with at most two uploads in flight. The backend accepts JPEG, PNG, WebP, GIF, TIFF and AVIF, stores the first frame or page as metadata-free WebP, and removes the staged input. Keep database and media-volume backups together.
+Photos, family portraits and album covers share the 25 MiB image limit and the same JPEG, PNG, WebP, GIF, TIFF and AVIF processing. The backend stores the first frame or page as metadata-free WebP with a thumbnail and removes the staged original. Photo clients can send independent requests for multiple photos, with at most two uploads in flight.
+
+Songs accept MPEG Layer III audio up to 50 MiB, plus an optional cover. Upload validation checks frame boundaries and decodes the audio in bounded chunks. The original MP3 bytes are stored and streamed from disk through authenticated URLs. To change the audio, delete the song and upload a new one. Deleting a song also clears its assignment as slideshow background music. Keep database and media-volume backups together.
 
 Media cleanup is available when a crash or filesystem error leaves unreferenced files. Stop all app processes using the database and volume before running it. From `backend`, point the compiled CLI at the matching database and media root using the local environment, then run `node dist/storage/cleanup.js` to count candidates older than 24 hours. An authorized operator can repeat it with `--apply`. The command reports counts only and checks references before considering a file eligible.
 

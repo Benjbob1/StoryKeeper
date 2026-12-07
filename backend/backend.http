@@ -205,6 +205,211 @@ Cookie: {{skAdminCookie}}
 GET {{origin}}/api/photos/{{skPhotoId}}
 Cookie: {{skAdminCookie}}
 
+### Create a fictional family member
+# @no-log
+# @no-cookie-jar
+POST {{origin}}/api/family
+Origin: {{origin}}
+Cookie: {{skAdminCookie}}
+Content-Type: multipart/form-data; boundary=storykeeper-t04
+
+--storykeeper-t04
+Content-Disposition: form-data; name="image"; filename="fictional-portrait.png"
+Content-Type: image/png
+
+< ./uploads/t03-fixture.png
+--storykeeper-t04
+Content-Disposition: form-data; name="name"
+
+Fictional Robin
+--storykeeper-t04
+Content-Disposition: form-data; name="relationship"
+
+Cousin
+--storykeeper-t04--
+
+> {%
+  if (response.status === 201) client.global.set("skMemberId", response.body.data.id);
+%}
+
+### List family members as a paired tablet
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/family
+Cookie: {{skTabletCookie}}
+
+### Read the fictional member
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/family/{{skMemberId}}
+Cookie: {{skTabletCookie}}
+
+### Edit member metadata as admin
+# @no-log
+# @no-cookie-jar
+PATCH {{origin}}/api/family/{{skMemberId}}
+Origin: {{origin}}
+Cookie: {{skAdminCookie}}
+Content-Type: application/json
+
+{ "relationship": "Sibling", "description": "A fictional demo member" }
+
+### Replace the fictional member's portrait
+# @no-log
+# @no-cookie-jar
+PUT {{origin}}/api/family/{{skMemberId}}/image
+Origin: {{origin}}
+Cookie: {{skAdminCookie}}
+Content-Type: multipart/form-data; boundary=storykeeper-t04
+
+--storykeeper-t04
+Content-Disposition: form-data; name="image"; filename="replacement.png"
+Content-Type: image/png
+
+< ./uploads/t04-replacement.png
+--storykeeper-t04--
+
+### Read the protected portrait as a paired tablet
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/family/{{skMemberId}}/image
+Cookie: {{skTabletCookie}}
+
+### Read the protected portrait thumbnail as a paired tablet
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/family/{{skMemberId}}/thumbnail
+Cookie: {{skTabletCookie}}
+
+### Upload a fictional song with an optional cover
+# @no-log
+# @no-cookie-jar
+POST {{origin}}/api/music
+Origin: {{origin}}
+Cookie: {{skAdminCookie}}
+Content-Type: multipart/form-data; boundary=storykeeper-t04
+
+--storykeeper-t04
+Content-Disposition: form-data; name="audio"; filename="fictional.mp3"
+Content-Type: audio/mpeg
+
+< ./uploads/t04-fixture.mp3
+--storykeeper-t04
+Content-Disposition: form-data; name="title"
+
+Fictional demo audio
+--storykeeper-t04
+Content-Disposition: form-data; name="cover"; filename="fictional-cover.png"
+Content-Type: image/png
+
+< ./uploads/t03-fixture.png
+--storykeeper-t04--
+
+> {%
+  if (response.status === 201) client.global.set("skSongId", response.body.data.id);
+%}
+
+### List songs as a paired tablet
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/music
+Cookie: {{skTabletCookie}}
+
+### Read the fictional song
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/music/{{skSongId}}
+Cookie: {{skTabletCookie}}
+
+### Edit song metadata as admin
+# @no-log
+# @no-cookie-jar
+PATCH {{origin}}/api/music/{{skSongId}}
+Origin: {{origin}}
+Cookie: {{skAdminCookie}}
+Content-Type: application/json
+
+{ "title": "Edited demo audio", "artist": null }
+
+### Replace the fictional album cover
+# @no-log
+# @no-cookie-jar
+PUT {{origin}}/api/music/{{skSongId}}/cover
+Origin: {{origin}}
+Cookie: {{skAdminCookie}}
+Content-Type: multipart/form-data; boundary=storykeeper-t04
+
+--storykeeper-t04
+Content-Disposition: form-data; name="cover"; filename="replacement.png"
+Content-Type: image/png
+
+< ./uploads/t04-replacement.png
+--storykeeper-t04--
+
+### Read the protected album cover
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/music/{{skSongId}}/cover
+Cookie: {{skTabletCookie}}
+
+### Read the protected album cover thumbnail
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/music/{{skSongId}}/thumbnail
+Cookie: {{skTabletCookie}}
+
+### Tablet cannot remove the cover (403)
+# @no-log
+# @no-cookie-jar
+DELETE {{origin}}/api/music/{{skSongId}}/cover
+Origin: {{origin}}
+Cookie: {{skTabletCookie}}
+
+### Remove the cover as admin (204)
+# @no-log
+# @no-cookie-jar
+DELETE {{origin}}/api/music/{{skSongId}}/cover
+Origin: {{origin}}
+Cookie: {{skAdminCookie}}
+
+### Removed cover is unavailable (404)
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/music/{{skSongId}}/cover
+Cookie: {{skTabletCookie}}
+
+### Read the full protected MP3 (200)
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/music/{{skSongId}}/audio
+Cookie: {{skTabletCookie}}
+
+### Read the first 64 bytes (206)
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/music/{{skSongId}}/audio
+Cookie: {{skTabletCookie}}
+Range: bytes=0-63
+
+### Malformed range (416)
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/music/{{skSongId}}/audio
+Cookie: {{skTabletCookie}}
+Range: bytes=20-10
+
+### Unsatisfiable range (416)
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/music/{{skSongId}}/audio
+Cookie: {{skTabletCookie}}
+Range: bytes=99999999-
+
+### MP3 without a session (401)
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/music/{{skSongId}}/audio
+
 ### Admin revokes the paired tablet
 # @no-log
 # @no-cookie-jar
@@ -217,6 +422,19 @@ Cookie: {{skAdminCookie}}
 # @no-cookie-jar
 GET {{origin}}/api/photos/{{skPhotoId}}/thumbnail
 Cookie: {{skTabletCookie}}
+
+### Revoked tablet cannot read the family thumbnail (401)
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/family/{{skMemberId}}/thumbnail
+Cookie: {{skTabletCookie}}
+
+### Revoked tablet cannot start a range request (401)
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/music/{{skSongId}}/audio
+Cookie: {{skTabletCookie}}
+Range: bytes=0-63
 
 ### Revoked tablet session is rejected (401)
 # @no-log
@@ -242,6 +460,26 @@ Cookie: {{skAdminCookie}}
 # @no-log
 # @no-cookie-jar
 GET {{origin}}/api/photos/{{skPhotoId}}/image
+Cookie: {{skAdminCookie}}
+
+### Delete the fictional member (204)
+# @no-log
+# @no-cookie-jar
+DELETE {{origin}}/api/family/{{skMemberId}}
+Origin: {{origin}}
+Cookie: {{skAdminCookie}}
+
+### Delete the fictional song (204)
+# @no-log
+# @no-cookie-jar
+DELETE {{origin}}/api/music/{{skSongId}}
+Origin: {{origin}}
+Cookie: {{skAdminCookie}}
+
+### Deleted song audio is unavailable (404)
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/music/{{skSongId}}/audio
 Cookie: {{skAdminCookie}}
 
 ### Log out the admin

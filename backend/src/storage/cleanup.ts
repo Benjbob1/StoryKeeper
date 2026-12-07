@@ -2,7 +2,7 @@ import { lstat, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { loadLocalEnv, readConfig } from "../config.ts";
 import { createDatabase } from "../db.ts";
-import { LocalStorage, webpKey } from "./local.ts";
+import { LocalStorage, mediaKey } from "./local.ts";
 
 const args = process.argv.slice(2);
 const apply = args.length === 1 && args[0] === "--apply";
@@ -19,15 +19,15 @@ try {
   const [photos, members, songs] = await database.$transaction([
     database.photo.findMany({ select: { imageKey: true, thumbnailKey: true } }),
     database.familyMember.findMany({ select: { imageKey: true, thumbnailKey: true } }),
-    database.song.findMany({ select: { coverKey: true, coverThumbKey: true } }),
+    database.song.findMany({ select: { audioKey: true, coverKey: true, coverThumbKey: true } }),
   ], { isolationLevel: "RepeatableRead" });
   const referenced = new Set([
     ...[...photos, ...members].flatMap(({ imageKey, thumbnailKey }) => [imageKey, thumbnailKey]),
-    ...songs.flatMap(({ coverKey, coverThumbKey }) => [coverKey, coverThumbKey]),
+    ...songs.flatMap(({ audioKey, coverKey, coverThumbKey }) => [audioKey, coverKey, coverThumbKey]),
   ]);
   let candidates = 0;
   for (const entry of await readdir(storage.root, { withFileTypes: true })) {
-    const orphan = entry.isFile() && webpKey.test(entry.name) && !referenced.has(entry.name);
+    const orphan = entry.isFile() && mediaKey.test(entry.name) && !referenced.has(entry.name);
     const abandonedUpload = entry.isDirectory() && /^\.upload-[A-Za-z0-9]{6}$/.test(entry.name);
     if (!orphan && !abandonedUpload) continue;
     const path = join(storage.root, entry.name);

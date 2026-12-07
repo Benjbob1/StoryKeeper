@@ -5,6 +5,8 @@ import type { PrismaClient } from "../../generated/prisma/client.ts";
 import { HttpError } from "../../middleware/errors.ts";
 import { removeMedia } from "../../storage/local.ts";
 import type { LocalStorage } from "../../storage/local.ts";
+import { openStoredMedia } from "../../storage/media-response.ts";
+import { newImageMedia, writeMedia } from "../../storage/media-write.ts";
 import { getCategory, lockCategory } from "../categories/service.ts";
 
 type PhotoMetadata = {
@@ -78,40 +80,17 @@ export async function createPhoto(
 ) {
   const familyId = actor.familyId;
   const id = randomUUID();
-  const imageKey = `${randomUUID()}.webp`;
-  const thumbnailKey = `${randomUUID()}.webp`;
-  const written: string[] = [];
-  try {
+  const { imageKey, thumbnailKey, files } = newImageMedia(images);
+  return writeMedia(database, storage, files, signal, async (transaction) => {
+    if (metadata.categoryId) await lockCategory(transaction, familyId, metadata.categoryId);
     signal.throwIfAborted();
-    await storage.put(imageKey, images.image);
-    written.push(imageKey);
-    await storage.put(thumbnailKey, images.thumbnail);
-    written.push(thumbnailKey);
-    signal.throwIfAborted();
-  } catch (error) {
-    await removeMedia(storage, written);
-    throw error;
-  }
-
-  let readyToCommit = false;
-  try {
-    return await database.$transaction(async (transaction) => {
-      if (metadata.categoryId) await lockCategory(transaction, familyId, metadata.categoryId);
-      signal.throwIfAborted();
-      const photo = await transaction.photo.create({
-        data: { ...metadata, id, familyId, uploadedById: actor.id, imageKey, thumbnailKey },
-        select: photoFields,
-      });
-      const [data] = await photosWithCategories(transaction, familyId, [photo]);
-      readyToCommit = true;
-      return data;
+    const photo = await transaction.photo.create({
+      data: { ...metadata, id, familyId, uploadedById: actor.id, imageKey, thumbnailKey },
+      select: photoFields,
     });
-  } catch (error) {
-    // A connection failure at COMMIT can leave the result unknown.
-    if (readyToCommit) console.error("Photo commit could not be verified; media cleanup deferred.");
-    else await removeMedia(storage, written);
-    throw error;
-  }
+    const [data] = await photosWithCategories(transaction, familyId, [photo]);
+    return data;
+  });
 }
 
 export async function updatePhoto(database: PrismaClient, familyId: string, id: string, metadata: PhotoMetadata) {
@@ -142,10 +121,5 @@ export async function openPhotoMedia(
     where: { id, familyId }, select: { imageKey: true, thumbnailKey: true },
   });
   if (!keys) throw missingPhoto();
-  const media = await storage.open(variant === "image" ? keys.imageKey : keys.thumbnailKey);
-  if (!media) {
-    console.warn("Photo media is missing or inaccessible.");
-    throw new HttpError(404, "NOT_FOUND", "Photo media not found.");
-  }
-  return media;
+  return openStoredMedia(storage, variant === "image" ? keys.imageKey : keys.thumbnailKey);
 }

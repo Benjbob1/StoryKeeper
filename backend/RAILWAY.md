@@ -71,6 +71,24 @@ Use `-AdminEmail 'another-demo@storykeeper.example'` for a different demo admin.
 
 The script deletes only its temporary photo and category, revokes its tablet, and closes its admin session. The API retains the revoked tablet record in the device list. If cleanup fails, use the displayed fixture marker to identify this run's resources before retrying cleanup.
 
+## T04 family and music smoke test
+
+After an authorized T04 deployment, run the [smoke script](scripts/smoke-t04.ps1) from the repository root in Windows PowerShell 5.1. It defaults to the Railway origin above and prompts for the fictional demo admin password without echoing it. Use `-AdminEmail 'another-demo@storykeeper.example'` for a different demo admin.
+
+```powershell
+& .\backend\scripts\smoke-t04.ps1
+```
+
+For local verification, use a backend configured with the isolated test database, temporary media storage, and an `APP_ORIGIN` matching the loopback URL.
+
+```powershell
+& .\backend\scripts\smoke-t04.ps1 -BaseUrl http://127.0.0.1:3000 -AdminEmail 'local-demo@storykeeper.example'
+```
+
+The script draws fictional portraits in memory and embeds a generated 440 Hz MP3, so it needs no media files or encoder. It verifies portrait and cover replacement, thumbnails, metadata, full and partial audio bytes, authenticated HEAD requests, unsatisfiable ranges, and tablet permissions before and after revocation.
+
+Exit status `0` means all checks and cleanup passed. Status `1` means a check or cleanup failed. The script deletes its temporary member and song, revokes its tablet, and logs out its admin session even after a failed check. The API retains revoked device records, and pairing codes expire automatically. If cleanup needs review, use the displayed fixture marker to identify resources from that run.
+
 ## Live acceptance and recovery
 
 1. Confirm the deployment uses the corrected Dockerfile and `npm run db:migrate:deploy` reports success. Check that the backend has one replica, PostgreSQL is private, and both volumes are attached.

@@ -19,7 +19,7 @@ Dates are planning targets, not estimates or guarantees. Complete acceptance cri
 - Acceptance: all six accepted image formats fixtures, static first frame/page, correct orientation, stripped metadata, no upscaling, thumbnail/main WebP; reject SVG, fake file, huge file/pixels; failed DB write cleans new files; foreign family IDs 404 on content/media/category association; category delete preserves photos; batch of separate valid/invalid uploads preserves successful ones; device reads only. Restart container preserves media and rows.
 
 ## 10 December — T04 Family + music (P0)
-- [ ] Family member CRUD, portrait replace; MP3 upload, metadata patch, optional cover set/remove, audio ranges, delete. Reuse shared storage/image service.
+- [x] Family member CRUD, portrait replace; MP3 upload, metadata patch, optional cover set/remove, audio ranges, delete. Reuse shared storage/image service.
 - Acceptance: CRUD and media routes match contract; reject corrupt audio and invalid cover; replace/delete cleans old files; HTTP Range 206/416; unauthenticated and cross-family access denied; four fictional members for training; thumbnail URLs display in real browser.
 
 ## 11 December — T05 Slideshow (P0)
