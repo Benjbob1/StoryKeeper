@@ -2,20 +2,25 @@
 [CmdletBinding()]
 param(
     [uri]$BaseUrl = 'http://localhost:3000',
-    [string]$AdminEmail = 'admin@storykeeper.example'
+    [string]$AdminEmail = 'admin@storykeeper.example',
+    [switch]$AllowRailway
 )
 
 $ErrorActionPreference = 'Stop'
 $VerbosePreference = 'SilentlyContinue'
 $DebugPreference = 'SilentlyContinue'
 
-if (-not $BaseUrl.IsAbsoluteUri -or -not $BaseUrl.IsLoopback -or
-    $BaseUrl.Scheme -notin 'http', 'https' -or $BaseUrl.AbsolutePath -ne '/' -or
+if (-not $BaseUrl.IsAbsoluteUri -or $BaseUrl.Scheme -notin 'http', 'https' -or $BaseUrl.AbsolutePath -ne '/' -or
     $BaseUrl.UserInfo -or $BaseUrl.Query -or $BaseUrl.Fragment) {
-    Write-Host 'FAIL  BaseUrl must be a loopback HTTP or HTTPS origin.'
+    Write-Host 'FAIL  BaseUrl must be an HTTP or HTTPS origin without user info, a path, a query, or a fragment.'
     exit 1
 }
 $origin = $BaseUrl.GetLeftPart([UriPartial]::Authority)
+$railwayOrigin = 'https://storykeeper-production-0ed02e73.up.railway.app'
+if (-not $BaseUrl.IsLoopback -and -not ($AllowRailway -and $origin -ceq $railwayOrigin)) {
+    Write-Host "FAIL  BaseUrl must be a loopback origin or $railwayOrigin with -AllowRailway."
+    exit 1
+}
 Add-Type -AssemblyName System.Net.Http
 
 function Assert-Smoke($Condition, [string]$Detail) {
@@ -111,7 +116,7 @@ Write-Host "T05 smoke test for $origin"
 Write-Host "Fixture marker $fixture"
 $step = 'Login and snapshot settings'
 try {
-    $password = Read-Host 'Fictional local seed admin password' -AsSecureString
+    $password = Read-Host 'Fictional demo admin password' -AsSecureString
     $credential = [pscredential]::new($AdminEmail, $password)
     $loginAttempted = $true
     try {

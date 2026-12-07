@@ -89,6 +89,18 @@ The script draws fictional portraits in memory and embeds a generated 440 Hz MP3
 
 Exit status `0` means all checks and cleanup passed. Status `1` means a check or cleanup failed. The script deletes its temporary member and song, revokes its tablet, and logs out its admin session even after a failed check. The API retains revoked device records, and pairing codes expire automatically. If cleanup needs review, use the displayed fixture marker to identify resources from that run.
 
+## T05 slideshow smoke test
+
+After an authorized T05 deployment, run the [smoke script](scripts/smoke-t05.ps1) from the repository root in Windows PowerShell 5.1. Use the seeded fictional demo family while no other client is editing its slideshow settings. The script prompts for the demo admin password without echoing it and uses separate admin and tablet sessions.
+
+```powershell
+& .\backend\scripts\smoke-t05.ps1 -AllowRailway -BaseUrl 'https://storykeeper-production-0ed02e73.up.railway.app'
+```
+
+Use `-AdminEmail 'another-demo@storykeeper.example'` for a different demo admin. The Railway HTTPS origin requires `-AllowRailway` and is the only supported remote origin. For local testing, omit the switch and use the default `http://localhost:3000` or pass a loopback origin matching the local backend's `APP_ORIGIN`.
+
+The script temporarily updates the slideshow settings and checks photo order, background music, and tablet permissions. Cleanup restores the original settings, deletes the temporary song, revokes the tablet, and logs out the admin. Exit status `0` means the checks and cleanup passed. Status `1` means a check or cleanup failed. Use the displayed fixture marker to identify this run's resources if cleanup needs review.
+
 ## Live acceptance and recovery
 
 1. Confirm the deployment uses the corrected Dockerfile and `npm run db:migrate:deploy` reports success. Check that the backend has one replica, PostgreSQL is private, and both volumes are attached.
