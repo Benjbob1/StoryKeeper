@@ -6,7 +6,7 @@ Dates are planning targets, not estimates or guarantees. Complete acceptance cri
 - Acceptance: clean install, DB starts, Prisma validate/generate/migrate succeeds, seed repeatable, health responds 200/503, typecheck/build passes. README startup commands actually tested. Smoke-test native dependencies on chosen Node major. Confirm Docker image builds and starts without frontend, no production DB access at build time. No deployment until user authorizes it.
 
 ## 7 December — T01D Early Railway deployment (P0)
-- [ ] After T01 passes, merge reviewed changes to main with user approval, configure Railway backend-only source, private PostgreSQL, persistent media volume, environment variables, pre-deploy migrations and HTTPS healthcheck as specified in ARCHITECTURE. Keep demo seeding explicit; no real data. Actual trial limits and budget confirmed by project owner.
+- [x] After T01 passes, merge reviewed changes to main with user approval, configure Railway backend-only source, private PostgreSQL, persistent media volume, environment variables, pre-deploy migrations and HTTPS healthcheck as specified in ARCHITECTURE. Keep demo seeding explicit; no real data. Actual trial limits and budget confirmed by project owner.
 - Acceptance: public HTTPS `/api/health` returns 200, migrations applied, one app instance, DB not publicly exposed, volume mounted and writable with data surviving redeploy, logs safe, documented URL and setup. If hosting access or trial is blocked, report and continue local implementation; no need to delay T02.
 
 ## 8 December — T02 Auth and devices (P0)
