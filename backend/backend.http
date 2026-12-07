@@ -80,12 +80,143 @@ Cookie: {{skTabletCookie}}
 GET {{origin}}/api/devices
 Cookie: {{skAdminCookie}}
 
+### Create a category for a fictional test upload
+# @no-log
+# @no-cookie-jar
+POST {{origin}}/api/categories
+Origin: {{origin}}
+Cookie: {{skAdminCookie}}
+Content-Type: application/json
+
+{ "name": "Fictional photo check {{$uuid}}" }
+
+> {%
+  if (response.status === 201) client.global.set("skCategoryId", response.body.data.id);
+%}
+
+### List own categories
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/categories
+Cookie: {{skAdminCookie}}
+
+### Read the fixture category
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/categories/{{skCategoryId}}
+Cookie: {{skTabletCookie}}
+
+### Rename the fixture category
+# @no-log
+# @no-cookie-jar
+PATCH {{origin}}/api/categories/{{skCategoryId}}
+Origin: {{origin}}
+Cookie: {{skAdminCookie}}
+Content-Type: application/json
+
+{ "name": "Renamed fictional photo check {{$uuid}}" }
+
+### Upload one fictional image after generating the file in README.md
+# @no-log
+# @no-cookie-jar
+POST {{origin}}/api/photos
+Origin: {{origin}}
+Cookie: {{skAdminCookie}}
+Content-Type: multipart/form-data; boundary=storykeeper-local-fixture
+
+--storykeeper-local-fixture
+Content-Disposition: form-data; name="image"; filename="fictional-memory.png"
+Content-Type: image/png
+
+< ./uploads/t03-fixture.png
+--storykeeper-local-fixture
+Content-Disposition: form-data; name="categoryId"
+
+{{skCategoryId}}
+--storykeeper-local-fixture
+Content-Disposition: form-data; name="memoryDate"
+
+2024-02-29
+--storykeeper-local-fixture--
+
+> {%
+  if (response.status === 201) client.global.set("skPhotoId", response.body.data.id);
+%}
+
+### Filter photos as a paired tablet
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/photos?categoryId={{skCategoryId}}
+Cookie: {{skTabletCookie}}
+
+### Read photo details as a paired tablet
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/photos/{{skPhotoId}}
+Cookie: {{skTabletCookie}}
+
+### Read the protected WebP (200, private, no-store)
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/photos/{{skPhotoId}}/image
+Cookie: {{skTabletCookie}}
+
+### Read the protected thumbnail (200, private, no-store)
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/photos/{{skPhotoId}}/thumbnail
+Cookie: {{skTabletCookie}}
+
+### Request a thumbnail without a session (401)
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/photos/{{skPhotoId}}/thumbnail
+
+### Tablet cannot edit the photo (403)
+# @no-log
+# @no-cookie-jar
+PATCH {{origin}}/api/photos/{{skPhotoId}}
+Origin: {{origin}}
+Cookie: {{skTabletCookie}}
+Content-Type: application/json
+
+{ "title": "Tablet write check" }
+
+### Admin edits and clears photo metadata
+# @no-log
+# @no-cookie-jar
+PATCH {{origin}}/api/photos/{{skPhotoId}}
+Origin: {{origin}}
+Cookie: {{skAdminCookie}}
+Content-Type: application/json
+
+{ "title": "Edited fictional memory", "memoryDate": null }
+
+### Delete the fixture category (204)
+# @no-log
+# @no-cookie-jar
+DELETE {{origin}}/api/categories/{{skCategoryId}}
+Origin: {{origin}}
+Cookie: {{skAdminCookie}}
+
+### Verify the photo survives with a null category
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/photos/{{skPhotoId}}
+Cookie: {{skAdminCookie}}
+
 ### Admin revokes the paired tablet
 # @no-log
 # @no-cookie-jar
 DELETE {{origin}}/api/devices/{{skTabletId}}
 Origin: {{origin}}
 Cookie: {{skAdminCookie}}
+
+### Revoked tablet cannot read the previously requested thumbnail (401)
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/photos/{{skPhotoId}}/thumbnail
+Cookie: {{skTabletCookie}}
 
 ### Revoked tablet session is rejected (401)
 # @no-log
@@ -99,6 +230,19 @@ Cookie: {{skTabletCookie}}
     client.global.clear("skTabletId");
   }
 %}
+
+### Delete the fixture photo and both files (204)
+# @no-log
+# @no-cookie-jar
+DELETE {{origin}}/api/photos/{{skPhotoId}}
+Origin: {{origin}}
+Cookie: {{skAdminCookie}}
+
+### Deleted photo media is unavailable (404)
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/photos/{{skPhotoId}}/image
+Cookie: {{skAdminCookie}}
 
 ### Log out the admin
 # @no-log

@@ -52,6 +52,25 @@ Create a `local` environment in `backend/http-client.private.env.json` and set `
 
 Open `backend/backend.http`, choose **Run with → local**, and run the blocks in order. Match `@origin` to `APP_ORIGIN` if you changed the local host or port. The requests keep the admin and tablet sessions separate in IntelliJ. Expect 403 when the tablet tries to generate a code and 401 after you revoke it. Run the final logout block to clear the admin session.
 
+### Try photos and categories in IntelliJ IDEA
+
+Generate a fictional image from `backend`. The requests load it from the ignored `uploads/` directory.
+
+```powershell
+New-Item -ItemType Directory -Force uploads | Out-Null
+node --input-type=module -e "import sharp from 'sharp'; await sharp({create:{width:840,height:420,channels:3,background:'#49786e'}}).png().toFile('uploads/t03-fixture.png')"
+```
+
+Log in and pair a tablet before running the photo and category blocks. Verify that the uploaded image and thumbnail return WebP with `Cache-Control: private, no-store`. The tablet can read photos and categories. A tablet write returns 403, and a thumbnail request without a valid session returns 401. Deleting the category clears the photo's category while preserving the photo. Revoke the tablet and retry its thumbnail request before running the request that clears IntelliJ's tablet cookie. Delete the fixture photo and confirm its media returns 404.
+
+To check persistence with the Docker backend, restart the local `app` service after uploading the fixture, using `docker compose --env-file .env --profile app restart app`. Repeat the photo detail and both media requests using the existing session before deleting the fixture.
+
+## Private media storage
+
+Each upload accepts one image up to 25 MiB. Clients can send independent requests for multiple photos, with at most two uploads in flight. The backend accepts JPEG, PNG, WebP, GIF, TIFF and AVIF, stores the first frame or page as metadata-free WebP, and removes the staged input. Keep database and media-volume backups together.
+
+Media cleanup is available when a crash or filesystem error leaves unreferenced files. Stop all app processes using the database and volume before running it. From `backend`, point the compiled CLI at the matching database and media root using the local environment, then run `node dist/storage/cleanup.js` to count candidates older than 24 hours. An authorized operator can repeat it with `--apply`. The command reports counts only and checks references before considering a file eligible.
+
 ## Run the checks
 
 From `backend`, once dependencies and the Prisma client are installed, start the separate test database and migrate it before running tests. Its data is temporary and is cleared when that container stops.

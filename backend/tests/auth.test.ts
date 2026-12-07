@@ -1,4 +1,6 @@
 import { createHash, createHmac, randomBytes, randomInt, randomUUID } from "node:crypto";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import * as argon2 from "argon2";
 import request from "supertest";
@@ -27,7 +29,10 @@ const emailA = `${familyA}@storykeeper.example`;
 const emailB = `${familyB}@storykeeper.example`;
 const password = randomBytes(24).toString("base64url");
 const origin = "http://localhost:3000";
-const config = { APP_ORIGIN: origin, PAIRING_SECRET: randomBytes(32).toString("base64url") };
+const config = {
+  APP_ORIGIN: origin, PAIRING_SECRET: randomBytes(32).toString("base64url"),
+  MEDIA_ROOT: join(tmpdir(), `storykeeper-auth-${randomUUID()}`),
+};
 const invalidCode = { error: { code: "INVALID_LINK_CODE", message: "Invalid or expired pairing code." } };
 const invalidCredentials = { error: { code: "INVALID_CREDENTIALS", message: "Invalid email or password." } };
 const familySessions = { OR: [{ admin: { familyId: familyA } }, { device: { familyId: familyA } }] };

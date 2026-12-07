@@ -1,23 +1,21 @@
-import { mkdir, mkdtemp, rmdir } from "node:fs/promises";
-import { resolve } from "node:path";
 import { createApp } from "./app.ts";
 import { loadLocalEnv, readConfig } from "./config.ts";
 import { createDatabase } from "./db.ts";
 import { linkCodeLifetime } from "./modules/auth/service.ts";
+import { LocalStorage } from "./storage/local.ts";
 
 loadLocalEnv();
 const config = readConfig(process.env);
+const storage = new LocalStorage(config.MEDIA_ROOT);
 
 try {
-  await mkdir(config.MEDIA_ROOT, { recursive: true, mode: 0o700 });
-  const probe = await mkdtemp(resolve(config.MEDIA_ROOT, ".startup-"));
-  await rmdir(probe);
+  await storage.initialize();
 } catch {
   throw new Error("Media directory is unavailable or not writable.");
 }
 
 const database = createDatabase(config.DATABASE_URL);
-const server = createApp(database, config).listen(config.PORT, "0.0.0.0", () => {
+const server = createApp(database, config, storage).listen(config.PORT, "0.0.0.0", () => {
   console.log(`StoryKeeper listening on port ${config.PORT}.`);
 });
 

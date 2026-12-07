@@ -1,4 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import * as argon2 from "argon2";
 import sharp from "sharp";
 import request from "supertest";
@@ -20,7 +22,10 @@ if (target.hostname !== "127.0.0.1" || target.pathname !== "/storykeeper_test") 
 
 const database = createDatabase(testUrl.data);
 const origin = "http://localhost:3000";
-const config = { APP_ORIGIN: origin, PAIRING_SECRET: randomBytes(32).toString("base64url") };
+const config = {
+  APP_ORIGIN: origin, PAIRING_SECRET: randomBytes(32).toString("base64url"),
+  MEDIA_ROOT: join(tmpdir(), `storykeeper-foundation-${randomUUID()}`),
+};
 const app = createApp(database, config);
 const families = [randomUUID(), randomUUID()];
 const [familyA, familyB] = families;

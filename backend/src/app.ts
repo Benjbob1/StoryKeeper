@@ -5,9 +5,16 @@ import type { PrismaClient } from "./generated/prisma/client.ts";
 import { handleError, HttpError } from "./middleware/errors.ts";
 import { parseCookies, sessionMiddleware } from "./middleware/session.ts";
 import { authRoutes } from "./modules/auth/routes.ts";
+import { categoryRoutes } from "./modules/categories/routes.ts";
 import { deviceRoutes } from "./modules/devices/routes.ts";
+import { photoRoutes } from "./modules/photos/routes.ts";
+import { LocalStorage } from "./storage/local.ts";
 
-export function createApp(database: PrismaClient, config: Pick<ReturnType<typeof readConfig>, "APP_ORIGIN" | "PAIRING_SECRET">) {
+export function createApp(
+  database: PrismaClient,
+  config: Pick<ReturnType<typeof readConfig>, "APP_ORIGIN" | "PAIRING_SECRET" | "MEDIA_ROOT">,
+  storage = new LocalStorage(config.MEDIA_ROOT),
+) {
   const app = express();
   app.disable("x-powered-by");
   app.set("trust proxy", false);
@@ -29,6 +36,12 @@ export function createApp(database: PrismaClient, config: Pick<ReturnType<typeof
   const requireSession = sessionMiddleware(database);
   app.use("/api/auth", authRoutes(database, config, requireSession));
   app.use("/api/devices", deviceRoutes(database, requireSession));
+  app.use(["/api/photos", "/api/categories"], (_request, response, next) => {
+    response.set("Cache-Control", "private, no-store");
+    next();
+  });
+  app.use("/api/photos", photoRoutes(database, storage, requireSession));
+  app.use("/api/categories", categoryRoutes(database, requireSession));
 
   app.get("/api/health", async (_request, response) => {
     response.set("Cache-Control", "no-store");
