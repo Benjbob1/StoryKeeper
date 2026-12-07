@@ -1,0 +1,1961 @@
+openapi: 3.0.3
+info:
+  title: StoryKeeper Prototype API
+  version: 1.0.0
+  description: Implementation contract, baseline 7 Dec 2026. Same-origin cookie auth. Read routes permit ADMIN and
+    DEVICE unless marked ADMIN. Unsafe methods require Origin matching APP_ORIGIN. One session role per browser.
+    All resources scoped to authenticated family; outside-family IDs return 404. JSON response envelope data, except
+    errors and empty responses. Multipart optional fields are omitted (not string null); use JSON PATCH to clear
+    nullable values.
+servers:
+- url: /api
+security:
+- sessionCookie: []
+paths:
+  /health:
+    get:
+      operationId: health
+      tags:
+      - Health
+      summary: Check database readiness
+      description: 'Access: PUBLIC. '
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    type: object
+                    additionalProperties: false
+                    properties:
+                      status:
+                        type: string
+                        enum:
+                        - ok
+                    required:
+                    - status
+                required:
+                - data
+        '500':
+          $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/Error503'
+      security: []
+  /auth/login:
+    post:
+      operationId: login
+      tags:
+      - Auth
+      summary: Log in as admin
+      description: 'Access: PUBLIC. '
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Identity'
+                required:
+                - data
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+              description: Set or clear sk_session; HttpOnly, SameSite=Lax, Path=/api; Secure in production.
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '500':
+          $ref: '#/components/responses/Error500'
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                email:
+                  type: string
+                  maxLength: 254
+                  format: email
+                password:
+                  type: string
+                  maxLength: 1024
+                  minLength: 1
+              required:
+              - email
+              - password
+  /auth/logout:
+    post:
+      operationId: logout
+      tags:
+      - Auth
+      summary: Log out current session
+      description: 'Access: BOTH. '
+      responses:
+        '204':
+          description: No content
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+              description: Set or clear sk_session; HttpOnly, SameSite=Lax, Path=/api; Secure in production.
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /auth/me:
+    get:
+      operationId: me
+      tags:
+      - Auth
+      summary: Get current identity
+      description: 'Access: BOTH. '
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Identity'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Error401'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /auth/link-codes:
+    post:
+      operationId: createLinkCode
+      tags:
+      - Auth
+      summary: Generate one-time pairing code
+      description: 'Access: ADMIN. Code expires in 10 minutes; no request body.'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/LinkCode'
+                required:
+                - data
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /auth/pair:
+    post:
+      operationId: pair
+      tags:
+      - Auth
+      summary: Pair a tablet
+      description: 'Access: PUBLIC. Optional name defaults to Tablet. Invalid, expired or used code returns 400.'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Identity'
+                required:
+                - data
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+              description: Set or clear sk_session; HttpOnly, SameSite=Lax, Path=/api; Secure in production.
+        '400':
+          $ref: '#/components/responses/Error400'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '429':
+          $ref: '#/components/responses/Error429'
+        '500':
+          $ref: '#/components/responses/Error500'
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                code:
+                  type: string
+                  pattern: ^[0-9]{8}$
+                name:
+                  type: string
+                  maxLength: 120
+                  minLength: 1
+              required:
+              - code
+  /devices:
+    get:
+      operationId: listDevices
+      tags:
+      - Devices
+      summary: List family devices
+      description: 'Access: ADMIN. Includes revoked devices; newest first.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Device'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /devices/{id}:
+    delete:
+      operationId: revokeDevice
+      tags:
+      - Devices
+      summary: Revoke a device
+      description: 'Access: ADMIN. Idempotent for a known device; invalidates all its sessions.'
+      responses:
+        '204':
+          description: No content
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /categories:
+    get:
+      operationId: listCategorys
+      tags:
+      - Categories
+      summary: List categories
+      description: 'Access: BOTH. '
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Category'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Error401'
+        '500':
+          $ref: '#/components/responses/Error500'
+    post:
+      operationId: createCategory
+      tags:
+      - Categories
+      summary: Create Category
+      description: 'Access: ADMIN. Names unique within family, case-insensitive.'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Category'
+                required:
+                - data
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                  maxLength: 80
+                  minLength: 1
+              required:
+              - name
+  /categories/{id}:
+    get:
+      operationId: getCategory
+      tags:
+      - Categories
+      summary: Get Category
+      description: 'Access: BOTH. '
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Category'
+                required:
+                - data
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    patch:
+      operationId: updateCategory
+      tags:
+      - Categories
+      summary: Update Category metadata
+      description: 'Access: ADMIN. Omitted fields unchanged; explicit null clears nullable fields.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Category'
+                required:
+                - data
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                  maxLength: 80
+                  minLength: 1
+              minProperties: 1
+    delete:
+      operationId: deleteCategory
+      tags:
+      - Categories
+      summary: Delete Category
+      description: 'Access: ADMIN. Deleting category detaches photos; deleting song clears slideshow setting.'
+      responses:
+        '204':
+          description: No content
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /photos:
+    get:
+      operationId: listPhotos
+      tags:
+      - Photos
+      summary: List photos
+      description: 'Access: BOTH. '
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Photo'
+                required:
+                - data
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+      parameters:
+      - name: categoryId
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+        description: Filter by category in current family; other-family or nonexistent category returns 404.
+    post:
+      operationId: createPhoto
+      tags:
+      - Photos
+      summary: Create Photo
+      description: 'Access: ADMIN. Upload one image; title optional, defaults to filename stem. For multi-upload
+        send separate POST requests (max 20, concurrency 2).'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Photo'
+                required:
+                - data
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '413':
+          $ref: '#/components/responses/Error413'
+        '415':
+          $ref: '#/components/responses/Error415'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                image:
+                  type: string
+                  format: binary
+                title:
+                  type: string
+                  maxLength: 200
+                  minLength: 1
+                description:
+                  type: string
+                  maxLength: 2000
+                memoryDate:
+                  type: string
+                  format: date
+                categoryId:
+                  type: string
+                  format: uuid
+              required:
+              - image
+  /photos/{id}:
+    get:
+      operationId: getPhoto
+      tags:
+      - Photos
+      summary: Get Photo
+      description: 'Access: BOTH. '
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Photo'
+                required:
+                - data
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    patch:
+      operationId: updatePhoto
+      tags:
+      - Photos
+      summary: Update Photo metadata
+      description: 'Access: ADMIN. Omitted fields unchanged; explicit null clears nullable fields.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Photo'
+                required:
+                - data
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                title:
+                  type: string
+                  maxLength: 200
+                  minLength: 1
+                description:
+                  type: string
+                  maxLength: 2000
+                  nullable: true
+                memoryDate:
+                  type: string
+                  format: date
+                  nullable: true
+                categoryId:
+                  type: string
+                  format: uuid
+                  nullable: true
+              minProperties: 1
+    delete:
+      operationId: deletePhoto
+      tags:
+      - Photos
+      summary: Delete Photo
+      description: 'Access: ADMIN. Deletes resource and associated media.'
+      responses:
+        '204':
+          description: No content
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /family:
+    get:
+      operationId: listFamilyMembers
+      tags:
+      - Family
+      summary: List family
+      description: 'Access: BOTH. '
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/FamilyMember'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Error401'
+        '500':
+          $ref: '#/components/responses/Error500'
+    post:
+      operationId: createFamilyMember
+      tags:
+      - Family
+      summary: Create FamilyMember
+      description: 'Access: ADMIN. Required portrait; names may repeat.'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/FamilyMember'
+                required:
+                - data
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '413':
+          $ref: '#/components/responses/Error413'
+        '415':
+          $ref: '#/components/responses/Error415'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                image:
+                  type: string
+                  format: binary
+                name:
+                  type: string
+                  maxLength: 120
+                  minLength: 1
+                relationship:
+                  type: string
+                  maxLength: 120
+                  minLength: 1
+                description:
+                  type: string
+                  maxLength: 2000
+              required:
+              - image
+              - name
+              - relationship
+  /family/{id}:
+    get:
+      operationId: getFamilyMember
+      tags:
+      - Family
+      summary: Get FamilyMember
+      description: 'Access: BOTH. '
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/FamilyMember'
+                required:
+                - data
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    patch:
+      operationId: updateFamilyMember
+      tags:
+      - Family
+      summary: Update FamilyMember metadata
+      description: 'Access: ADMIN. Omitted fields unchanged; explicit null clears nullable fields.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/FamilyMember'
+                required:
+                - data
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                  maxLength: 120
+                  minLength: 1
+                relationship:
+                  type: string
+                  maxLength: 120
+                  minLength: 1
+                description:
+                  type: string
+                  maxLength: 2000
+                  nullable: true
+              minProperties: 1
+    delete:
+      operationId: deleteFamilyMember
+      tags:
+      - Family
+      summary: Delete FamilyMember
+      description: 'Access: ADMIN. Deletes resource and associated media.'
+      responses:
+        '204':
+          description: No content
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /music:
+    get:
+      operationId: listSongs
+      tags:
+      - Music
+      summary: List music
+      description: 'Access: BOTH. '
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Song'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Error401'
+        '500':
+          $ref: '#/components/responses/Error500'
+    post:
+      operationId: createSong
+      tags:
+      - Music
+      summary: Create Song
+      description: 'Access: ADMIN. MP3 only; optional cover.'
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Song'
+                required:
+                - data
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '413':
+          $ref: '#/components/responses/Error413'
+        '415':
+          $ref: '#/components/responses/Error415'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                audio:
+                  type: string
+                  format: binary
+                title:
+                  type: string
+                  maxLength: 200
+                  minLength: 1
+                artist:
+                  type: string
+                  maxLength: 200
+                cover:
+                  type: string
+                  format: binary
+              required:
+              - audio
+              - title
+  /music/{id}:
+    get:
+      operationId: getSong
+      tags:
+      - Music
+      summary: Get Song
+      description: 'Access: BOTH. '
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Song'
+                required:
+                - data
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    patch:
+      operationId: updateSong
+      tags:
+      - Music
+      summary: Update Song metadata
+      description: 'Access: ADMIN. Omitted fields unchanged; explicit null clears nullable fields.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Song'
+                required:
+                - data
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                title:
+                  type: string
+                  maxLength: 200
+                  minLength: 1
+                artist:
+                  type: string
+                  maxLength: 200
+                  nullable: true
+              minProperties: 1
+    delete:
+      operationId: deleteSong
+      tags:
+      - Music
+      summary: Delete Song
+      description: 'Access: ADMIN. Deleting category detaches photos; deleting song clears slideshow setting.'
+      responses:
+        '204':
+          description: No content
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /photos/{id}/image:
+    get:
+      operationId: photoImage
+      tags:
+      - Photos
+      summary: Get protected WebP image
+      description: 'Access: BOTH. '
+      responses:
+        '200':
+          description: Authorized binary media
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+              description: private, no-store
+          content:
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /photos/{id}/thumbnail:
+    get:
+      operationId: photoThumbnail
+      tags:
+      - Photos
+      summary: Get protected WebP image
+      description: 'Access: BOTH. '
+      responses:
+        '200':
+          description: Authorized binary media
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+              description: private, no-store
+          content:
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /family/{id}/image:
+    get:
+      operationId: memberImage
+      tags:
+      - Family
+      summary: Get protected WebP image
+      description: 'Access: BOTH. '
+      responses:
+        '200':
+          description: Authorized binary media
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+              description: private, no-store
+          content:
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      operationId: replaceMemberImage
+      tags:
+      - Family
+      summary: Replace family portrait
+      description: 'Access: ADMIN. '
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/FamilyMember'
+                required:
+                - data
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '413':
+          $ref: '#/components/responses/Error413'
+        '415':
+          $ref: '#/components/responses/Error415'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                image:
+                  type: string
+                  format: binary
+              required:
+              - image
+  /family/{id}/thumbnail:
+    get:
+      operationId: memberThumbnail
+      tags:
+      - Family
+      summary: Get protected WebP image
+      description: 'Access: BOTH. '
+      responses:
+        '200':
+          description: Authorized binary media
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+              description: private, no-store
+          content:
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /music/{id}/cover:
+    get:
+      operationId: songCover
+      tags:
+      - Music
+      summary: Get protected WebP image
+      description: 'Access: BOTH. '
+      responses:
+        '200':
+          description: Authorized binary media
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+              description: private, no-store
+          content:
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      operationId: replaceSongCover
+      tags:
+      - Music
+      summary: Set or replace song cover
+      description: 'Access: ADMIN. '
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Song'
+                required:
+                - data
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '413':
+          $ref: '#/components/responses/Error413'
+        '415':
+          $ref: '#/components/responses/Error415'
+        '422':
+          $ref: '#/components/responses/Error422'
+        '500':
+          $ref: '#/components/responses/Error500'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                cover:
+                  type: string
+                  format: binary
+              required:
+              - cover
+    delete:
+      operationId: deleteSongCover
+      tags:
+      - Music
+      summary: Remove song cover
+      description: 'Access: ADMIN. '
+      responses:
+        '204':
+          description: No content
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '409':
+          $ref: '#/components/responses/Error409'
+        '500':
+          $ref: '#/components/responses/Error500'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /music/{id}/thumbnail:
+    get:
+      operationId: songThumbnail
+      tags:
+      - Music
+      summary: Get protected WebP image
+      description: 'Access: BOTH. '
+      responses:
+        '200':
+          description: Authorized binary media
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+              description: private, no-store
+          content:
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /music/{id}/audio:
+    get:
+      operationId: songAudio
+      tags:
+      - Music
+      summary: Stream protected MP3
+      description: 'Access: BOTH. '
+      responses:
+        '200':
+          description: Authorized binary media
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+              description: private, no-store
+            Accept-Ranges:
+              schema:
+                type: string
+          content:
+            audio/mpeg:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+        '206':
+          description: Partial content
+          headers:
+            Content-Range:
+              schema:
+                type: string
+            Accept-Ranges:
+              schema:
+                type: string
+            Cache-Control:
+              schema:
+                type: string
+          content:
+            audio/mpeg:
+              schema:
+                type: string
+                format: binary
+        '416':
+          description: Unsatisfiable range
+          headers:
+            Content-Range:
+              schema:
+                type: string
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Range
+        in: header
+        required: false
+        schema:
+          type: string
+        description: Single byte range; e.g. bytes=0-1023
+  /slideshow:
+    get:
+      operationId: getSlideshow
+      tags:
+      - Slideshow
+      summary: Get slideshow photos and settings
+      description: 'Access: BOTH. '
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Slideshow'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Error401'
+        '500':
+          $ref: '#/components/responses/Error500'
+  /slideshow/settings:
+    get:
+      operationId: getSettings
+      tags:
+      - Slideshow
+      summary: Get persisted slideshow settings
+      description: 'Access: BOTH. '
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SlideshowSettings'
+                required:
+                - data
+        '401':
+          $ref: '#/components/responses/Error401'
+        '500':
+          $ref: '#/components/responses/Error500'
+    patch:
+      operationId: updateSettings
+      tags:
+      - Slideshow
+      summary: Update slideshow settings
+      description: 'Access: ADMIN. Null backgroundSongId disables music; song must belong to family.'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  data:
+                    $ref: '#/components/schemas/SlideshowSettings'
+                required:
+                - data
+        '400':
+          $ref: '#/components/responses/Error400'
+        '401':
+          $ref: '#/components/responses/Error401'
+        '403':
+          $ref: '#/components/responses/Error403'
+        '404':
+          $ref: '#/components/responses/Error404'
+        '500':
+          $ref: '#/components/responses/Error500'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                displayDuration:
+                  type: integer
+                  minimum: 1
+                  maximum: 60
+                autoplay:
+                  type: boolean
+                backgroundSongId:
+                  type: string
+                  format: uuid
+                  nullable: true
+              minProperties: 1
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: sk_session
+  schemas:
+    Category:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          maxLength: 80
+          minLength: 1
+      required:
+      - id
+      - name
+    Photo:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          maxLength: 200
+          minLength: 1
+        description:
+          type: string
+          maxLength: 2000
+          nullable: true
+        memoryDate:
+          type: string
+          format: date
+          nullable: true
+        categoryId:
+          type: string
+          format: uuid
+          nullable: true
+        category:
+          type: object
+          nullable: true
+          additionalProperties: false
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+              maxLength: 80
+              minLength: 1
+          required:
+          - id
+          - name
+        imageUrl:
+          type: string
+          pattern: ^/api/
+        thumbnailUrl:
+          type: string
+          pattern: ^/api/
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+      - id
+      - title
+      - description
+      - memoryDate
+      - categoryId
+      - category
+      - imageUrl
+      - thumbnailUrl
+      - createdAt
+      - updatedAt
+    FamilyMember:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          maxLength: 120
+          minLength: 1
+        relationship:
+          type: string
+          maxLength: 120
+          minLength: 1
+        description:
+          type: string
+          maxLength: 2000
+          nullable: true
+        imageUrl:
+          type: string
+          pattern: ^/api/
+        thumbnailUrl:
+          type: string
+          pattern: ^/api/
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+      - id
+      - name
+      - relationship
+      - description
+      - imageUrl
+      - thumbnailUrl
+      - createdAt
+      - updatedAt
+    Song:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          maxLength: 200
+          minLength: 1
+        artist:
+          type: string
+          maxLength: 200
+          nullable: true
+        audioUrl:
+          type: string
+          pattern: ^/api/
+        coverUrl:
+          type: string
+          pattern: ^/api/
+          nullable: true
+        thumbnailUrl:
+          type: string
+          pattern: ^/api/
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+      required:
+      - id
+      - title
+      - artist
+      - audioUrl
+      - coverUrl
+      - thumbnailUrl
+      - createdAt
+      - updatedAt
+    SlideshowSettings:
+      type: object
+      additionalProperties: false
+      properties:
+        displayDuration:
+          type: integer
+          minimum: 1
+          maximum: 60
+        autoplay:
+          type: boolean
+        backgroundSongId:
+          type: string
+          format: uuid
+          nullable: true
+      required:
+      - displayDuration
+      - autoplay
+      - backgroundSongId
+    Device:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          maxLength: 120
+          minLength: 1
+        createdAt:
+          type: string
+          format: date-time
+        revokedAt:
+          type: string
+          format: date-time
+          nullable: true
+      required:
+      - id
+      - name
+      - createdAt
+      - revokedAt
+    Identity:
+      type: object
+      additionalProperties: false
+      properties:
+        role:
+          type: string
+          enum:
+          - ADMIN
+          - DEVICE
+        id:
+          type: string
+          format: uuid
+        familyId:
+          type: string
+          format: uuid
+        familyName:
+          type: string
+          maxLength: 120
+          minLength: 1
+        displayName:
+          type: string
+          maxLength: 254
+          minLength: 1
+      required:
+      - role
+      - id
+      - familyId
+      - familyName
+      - displayName
+    Error:
+      type: object
+      additionalProperties: false
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            details: {}
+          required:
+          - code
+          - message
+      required:
+      - error
+    LinkCode:
+      type: object
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          pattern: ^[0-9]{8}$
+        expiresAt:
+          type: string
+          format: date-time
+      required:
+      - code
+      - expiresAt
+    Slideshow:
+      type: object
+      additionalProperties: false
+      properties:
+        settings:
+          $ref: '#/components/schemas/SlideshowSettings'
+        photos:
+          type: array
+          items:
+            $ref: '#/components/schemas/Photo'
+      required:
+      - settings
+      - photos
+  responses:
+    Error500:
+      description: Internal error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Error503:
+      description: Database unavailable
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Error400:
+      description: Invalid request
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Error401:
+      description: Missing/invalid session or credentials
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Error403:
+      description: Forbidden role or Origin
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Error429:
+      description: Rate limit exceeded
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Error404:
+      description: Not found (including other family)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Error409:
+      description: Conflict
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Error413:
+      description: Upload too large
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Error415:
+      description: Unsupported format
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Error422:
+      description: Unprocessable media
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'

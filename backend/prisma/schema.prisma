@@ -1,0 +1,164 @@
+// StoryKeeper prototype. Prisma ORM 7, PostgreSQL.
+// Install matching Prisma 7 packages; configure DATABASE_URL in prisma.config.ts.
+// Additional SQL CHECK constraints are listed in ARCHITECTURE.md.
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Family {
+  id                String             @id @default(uuid()) @db.Uuid
+  name              String             @db.VarChar(120)
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  admins            Admin[]
+  devices           Device[]
+  linkCodes         LinkCode[]
+  photos            Photo[]
+  categories        Category[]
+  members           FamilyMember[]
+  songs             Song[]
+  slideshowSettings SlideshowSettings?
+
+  @@map("families")
+}
+
+model Admin {
+  id           String     @id @default(uuid()) @db.Uuid
+  familyId     String     @map("family_id") @db.Uuid
+  email        String     @unique @db.VarChar(254)
+  passwordHash String     @map("password_hash")
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  family       Family     @relation(fields: [familyId], references: [id], onDelete: Restrict)
+  sessions     Session[]
+  linkCodes    LinkCode[]
+  photos       Photo[]
+
+  @@index([familyId])
+  @@map("admins")
+}
+
+model Device {
+  id         String    @id @default(uuid()) @db.Uuid
+  familyId   String    @map("family_id") @db.Uuid
+  name       String    @db.VarChar(120)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(3)
+  family     Family    @relation(fields: [familyId], references: [id], onDelete: Restrict)
+  sessions   Session[]
+
+  @@index([familyId])
+  @@map("devices")
+}
+
+model Session {
+  id        String   @id @default(uuid()) @db.Uuid
+  tokenHash String   @unique @map("token_hash") @db.Char(64)
+  adminId   String?  @map("admin_id") @db.Uuid
+  deviceId  String?  @map("device_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+  admin     Admin?   @relation(fields: [adminId], references: [id], onDelete: Cascade)
+  device    Device?  @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@index([adminId])
+  @@index([deviceId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+model LinkCode {
+  id        String    @id @default(uuid()) @db.Uuid
+  familyId  String    @map("family_id") @db.Uuid
+  adminId   String    @map("admin_id") @db.Uuid
+  codeHash  String    @unique @map("code_hash") @db.Char(64)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(3)
+  family    Family    @relation(fields: [familyId], references: [id], onDelete: Restrict)
+  admin     Admin     @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@index([familyId])
+  @@index([expiresAt])
+  @@map("link_codes")
+}
+
+model Category {
+  id             String   @id @default(uuid()) @db.Uuid
+  familyId       String   @map("family_id") @db.Uuid
+  name           String   @db.VarChar(80)
+  normalizedName String   @map("normalized_name") @db.VarChar(160)
+  family         Family   @relation(fields: [familyId], references: [id], onDelete: Restrict)
+  photos         Photo[]
+
+  @@unique([familyId, normalizedName])
+  @@map("categories")
+}
+
+model Photo {
+  id           String    @id @default(uuid()) @db.Uuid
+  familyId     String    @map("family_id") @db.Uuid
+  uploadedById String?   @map("uploaded_by") @db.Uuid
+  categoryId   String?   @map("category_id") @db.Uuid
+  title        String    @db.VarChar(200)
+  description  String?   @db.VarChar(2000)
+  memoryDate   DateTime? @map("memory_date") @db.Date
+  imageKey     String    @unique @map("image_key")
+  thumbnailKey String   @unique @map("thumbnail_key")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  family       Family    @relation(fields: [familyId], references: [id], onDelete: Restrict)
+  uploadedBy   Admin?    @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+  category     Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+
+  @@index([familyId, memoryDate, createdAt, id])
+  @@index([familyId, categoryId])
+  @@map("photos")
+}
+
+model FamilyMember {
+  id           String   @id @default(uuid()) @db.Uuid
+  familyId     String   @map("family_id") @db.Uuid
+  name         String   @db.VarChar(120)
+  relationship String   @db.VarChar(120)
+  description  String?  @db.VarChar(2000)
+  imageKey     String   @unique @map("image_key")
+  thumbnailKey String   @unique @map("thumbnail_key")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  family       Family   @relation(fields: [familyId], references: [id], onDelete: Restrict)
+
+  @@index([familyId, name, id])
+  @@map("family_members")
+}
+
+model Song {
+  id           String              @id @default(uuid()) @db.Uuid
+  familyId     String              @map("family_id") @db.Uuid
+  title        String              @db.VarChar(200)
+  artist       String?             @db.VarChar(200)
+  audioKey     String              @unique @map("audio_key")
+  coverKey     String?             @unique @map("cover_key")
+  coverThumbKey String?            @unique @map("cover_thumb_key")
+  createdAt    DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  family       Family              @relation(fields: [familyId], references: [id], onDelete: Restrict)
+  slideshows   SlideshowSettings[]
+
+  @@index([familyId, title, id])
+  @@map("songs")
+}
+
+model SlideshowSettings {
+  familyId         String  @id @map("family_id") @db.Uuid
+  displayDuration  Int     @default(5) @map("display_duration")
+  autoplay         Boolean @default(true)
+  backgroundSongId String? @map("background_song_id") @db.Uuid
+  family           Family  @relation(fields: [familyId], references: [id], onDelete: Restrict)
+  backgroundSong   Song?   @relation(fields: [backgroundSongId], references: [id], onDelete: SetNull)
+
+  @@map("slideshow_settings")
+}
