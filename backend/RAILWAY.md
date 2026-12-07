@@ -34,6 +34,8 @@ Keep the two services in the same Railway environment. Verify PostgreSQL has no 
 
 T02 derives the cookie's `Secure` flag from the configured HTTPS `APP_ORIGIN` and requires an exact `Origin` match for unsafe requests. Express proxy trust is disabled. Login and pairing each allow 10 requests per socket-peer IP per 15 minutes, so clients sharing a Railway peer also share its quota. The separate global pairing limit is 100 requests per 15 minutes per instance.
 
+On HTTP `429`, the frontend should explain that attempts are temporarily limited and tell the user to wait. Use `Retry-After` when present and suppress automatic retries. Quota exhaustion can affect both demo devices when they share an ingress peer. On a protected `401`, clear the private view and send a bodyless, same-origin `POST /api/auth/logout`. A stale token gets `401` with a clearing cookie; a live session gets `204`. Resume with admin login or a current unused tablet code after either response.
+
 Railway documents `X-Real-IP` as its client IP header. The public documentation and local tests do not establish which peers this service can trust or what header guarantees apply on every reachable path. Keep the socket-peer limits until those details are verified in an authorized Railway environment using fictional data. [Railway request headers](https://docs.railway.com/networking/public-networking/specs-and-limits#technical-specifications) · [Railway edge networking](https://docs.railway.com/networking/edge-networking) · [Express proxy trust](https://expressjs.com/en/guide/behind-proxies/)
 
 1. Confirm with Railway how to identify the trusted ingress peers and that the ingress overwrites client-supplied `X-Real-IP` values. Include alternate public and private service paths when checking whether a direct peer can reach the app.
@@ -59,12 +61,14 @@ cd /app
 
 The seed creates the fictional family, admin, default slideshow settings, and sample categories. Use a generated password of at least 15 characters for a new admin. Success prints `Demo seed complete.` A repeat with the same email preserves the password and existing settings. Keep the seed separate from the start and pre-deploy commands.
 
+To also seed the four fictional family members and their portraits for memory training, run the same interactive procedure with `exec npm run db:seed -- -- --family-portraits` as its final line. Use the backend runtime with the writable `/data/media` volume mounted. This step can add portraits after the base seed. Rerunning it preserves existing fixture rows and portraits.
+
 ## T03 photos and storage smoke test
 
-After T03 is deployed and the fictional demo admin is seeded, run this from the repository root in Windows PowerShell 5.1 or PowerShell 7. The script defaults to the Railway origin above and prompts for the demo admin password without echoing it.
+After an authorized T03 deployment and fictional demo seed, run this from the repository root in Windows PowerShell 5.1 or PowerShell 7. The script prompts for the demo admin password without echoing it.
 
 ```powershell
-& .\backend\scripts\smoke-t03.ps1
+& .\backend\scripts\smoke-t03.ps1 -BaseUrl 'https://storykeeper-production-0ed02e73.up.railway.app'
 ```
 
 Use `-AdminEmail 'another-demo@storykeeper.example'` for a different demo admin. Use `-BaseUrl http://localhost:3000` to test a local backend whose `APP_ORIGIN` matches. The script embeds a fictional PNG and reports PASS or FAIL for each check. Exit status `0` means the smoke test passed and `1` means a check or cleanup failed.
@@ -73,10 +77,10 @@ The script deletes only its temporary photo and category, revokes its tablet, an
 
 ## T04 family and music smoke test
 
-After an authorized T04 deployment, run the [smoke script](scripts/smoke-t04.ps1) from the repository root in Windows PowerShell 5.1. It defaults to the Railway origin above and prompts for the fictional demo admin password without echoing it. Use `-AdminEmail 'another-demo@storykeeper.example'` for a different demo admin.
+After an authorized T04 deployment, run the [smoke script](scripts/smoke-t04.ps1) from the repository root in Windows PowerShell 5.1. It prompts for the fictional demo admin password without echoing it. Use `-AdminEmail 'another-demo@storykeeper.example'` for a different demo admin.
 
 ```powershell
-& .\backend\scripts\smoke-t04.ps1
+& .\backend\scripts\smoke-t04.ps1 -BaseUrl 'https://storykeeper-production-0ed02e73.up.railway.app'
 ```
 
 For local verification, use a backend configured with the isolated test database, temporary media storage, and an `APP_ORIGIN` matching the loopback URL.
@@ -97,9 +101,9 @@ After an authorized T05 deployment, run the [smoke script](scripts/smoke-t05.ps1
 & .\backend\scripts\smoke-t05.ps1 -AllowRailway -BaseUrl 'https://storykeeper-production-0ed02e73.up.railway.app'
 ```
 
-Use `-AdminEmail 'another-demo@storykeeper.example'` for a different demo admin. The Railway HTTPS origin requires `-AllowRailway` and is the only supported remote origin. For local testing, omit the switch and use the default `http://localhost:3000` or pass a loopback origin matching the local backend's `APP_ORIGIN`.
+Use `-AdminEmail 'another-demo@storykeeper.example'` for a different demo admin. The Railway HTTPS origin requires `-AllowRailway` and is the only supported remote origin. For local testing, omit the switch and pass `-BaseUrl 'http://localhost:3000'` or another loopback origin matching the local backend's `APP_ORIGIN`.
 
-The script temporarily updates the slideshow settings and checks photo order, background music, and tablet permissions. Cleanup restores the original settings, deletes the temporary song, revokes the tablet, and logs out the admin. Exit status `0` means the checks and cleanup passed. Status `1` means a check or cleanup failed. Use the displayed fixture marker to identify this run's resources if cleanup needs review.
+The script temporarily updates the slideshow settings, verifies the order of its three fictional photos against their known dates, and checks background music and tablet permissions. Cleanup restores the original settings, deletes the test's own photos and song, revokes the tablet, and logs out the admin. Exit status `0` means the checks and cleanup passed. Status `1` means a check or cleanup failed. Use the displayed fixture marker to identify this run's resources if cleanup needs review.
 
 ## Live acceptance and recovery
 
@@ -109,3 +113,5 @@ The script temporarily updates the slideshow settings and checks photo order, ba
 4. Confirm the plan limits and costs for the two services, volumes, and backups with the project owner. Mark T01D complete only when the live checks pass.
 
 For rollback, select the last known-good deployment in Railway and check that its code is compatible with the applied migrations. Rolling back the image does not reverse database migrations. Back up the database volume and the media volume as a coordinated pair when writes are paused. If a data restore is required, review the staged restored volumes and verify the two matching snapshots in the same environment before resuming writes. [Deployment actions](https://docs.railway.com/deployments/deployment-actions) · [Volume backups and restore](https://docs.railway.com/volumes/backups)
+
+An unconfirmed database commit or failed file deletion can leave private orphan files on the media volume. Use the offline count and cleanup procedure in the README with the app stopped. Logs are intentionally generic and omit private data. For an incident, record the operation, response status, and time. A request ID and detailed failure tracing remain outside this prototype.

@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import request from "supertest";
-import { afterAll, beforeAll, beforeEach, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
 import { seedDemo } from "../prisma/demo.ts";
 import { createApp } from "../src/app.ts";
 import { databaseUrl, loadLocalEnv } from "../src/config.ts";
@@ -129,6 +129,45 @@ it("assigns and clears family music, including on deletion, and rejects foreign 
   await admin.delete(`/api/music/${local.id}`).set("Origin", origin).expect(204);
   await admin.get(settings).expect(200, { data: cleared });
   await outsider.get(settings).expect(200, { data: { ...defaults, backgroundSongId: foreign.id } });
+});
+
+it("serializes concurrent song assignment and deletion without leaving a stale reference", async () => {
+  const song = await database.song.create({
+    data: { familyId: familyA, title: "Fictional concurrent melody", audioKey: `${randomUUID()}.mp3` },
+  });
+  const locked = Promise.withResolvers<number>();
+  const release = Promise.withResolvers<void>();
+  const locking = database.$transaction(async (transaction) => {
+    const [row] = await transaction.$queryRaw<{ pid: number }[]>`
+      SELECT pg_backend_pid() AS pid FROM songs WHERE id = ${song.id}::uuid FOR UPDATE
+    `;
+    locked.resolve(row.pid);
+    await release.promise;
+  });
+  const pid = await Promise.race([locked.promise, locking.then(() => { throw new Error("Fixture lock ended early."); })]);
+  const assignment = patch({ backgroundSongId: song.id }).then((response) => response);
+  const deletion = admin.delete(`/api/music/${song.id}`).set("Origin", origin).then((response) => response);
+  try {
+    await vi.waitFor(async () => {
+      const [row] = await database.$queryRaw<{ count: number }[]>`
+        WITH RECURSIVE blocked(pid) AS (
+          SELECT ${pid}::integer
+          UNION
+          SELECT activity.pid FROM pg_stat_activity AS activity
+          JOIN blocked ON blocked.pid = ANY(pg_blocking_pids(activity.pid))
+          WHERE activity.datname = current_database() AND activity.wait_event_type = 'Lock'
+        )
+        SELECT (count(*) - 1)::integer AS count FROM blocked
+      `;
+      expect(row.count).toBe(2);
+    }, { timeout: 2500 });
+  } finally {
+    release.resolve();
+    await Promise.all([locking, assignment, deletion]);
+  }
+  expect([200, 404]).toContain((await assignment).status);
+  expect((await deletion).status).toBe(204);
+  await admin.get(settings).expect(200, { data: defaults });
 });
 
 it("uses the photo list DTO and orders by date, creation time and UUID within the family", async () => {

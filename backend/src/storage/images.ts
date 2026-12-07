@@ -78,31 +78,51 @@ async function processImage(path: string) {
   }
 }
 
-// Hold a slot from multipart parsing through cleanup, bounding staging disk and decoding together.
-const imageSlots = new Array<Promise<void> | undefined>(2).fill(undefined);
+// Hold a slot from multipart parsing through cleanup. Waiting requests do not stage files.
+const waiters: (() => void)[] = [];
+let activeJobs = 0;
+
+function uploadBusy() {
+  return new HttpError(503, "UPLOAD_BUSY", "The upload service is busy. Try again shortly.");
+}
+
+async function acquireSlot(signal: AbortSignal) {
+  signal.throwIfAborted();
+  if (activeJobs < 2) {
+    activeJobs++;
+    return;
+  }
+  if (waiters.length >= 4) throw uploadBusy();
+
+  await new Promise<void>((resolve, reject) => {
+    const cleanup = () => {
+      clearTimeout(deadline);
+      signal.removeEventListener("abort", abort);
+    };
+    const ready = () => {
+      cleanup();
+      resolve();
+    };
+    const cancel = (reason: unknown) => {
+      waiters.splice(waiters.indexOf(ready), 1);
+      cleanup();
+      reject(reason);
+    };
+    const abort = () => cancel(signal.reason);
+    const deadline = setTimeout(() => cancel(uploadBusy()), 15_000);
+    signal.addEventListener("abort", abort, { once: true });
+    waiters.push(ready);
+  });
+}
 
 export async function withImageJob<T>(signal: AbortSignal, job: (transformImage: typeof processImage) => Promise<T>) {
-  while (true) {
+  await acquireSlot(signal);
+  try {
     signal.throwIfAborted();
-    const freeSlot = imageSlots.indexOf(undefined);
-    if (freeSlot !== -1) {
-      const { promise, resolve } = Promise.withResolvers<void>();
-      imageSlots[freeSlot] = promise;
-      try {
-        return await job(processImage);
-      } finally {
-        imageSlots[freeSlot] = undefined;
-        resolve();
-      }
-    }
-
-    await new Promise<void>((ready, reject) => {
-      const abort = () => reject(signal.reason);
-      signal.addEventListener("abort", abort, { once: true });
-      void Promise.race(imageSlots).then(() => {
-        signal.removeEventListener("abort", abort);
-        ready();
-      });
-    });
+    return await job(processImage);
+  } finally {
+    const next = waiters.shift();
+    if (next) next();
+    else activeJobs--;
   }
 }

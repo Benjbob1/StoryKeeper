@@ -243,6 +243,9 @@ describe("admin sessions", () => {
 
     const logout = await expired.agent.post("/api/auth/logout").set("Origin", origin).expect(401);
     expect(cookieParts(logout).cookie).toBe("sk_session=");
+    expect(cookieParts(logout).attributes).toEqual(expect.arrayContaining([
+      "Path=/api", "Expires=Thu, 01 Jan 1970 00:00:00 GMT", "HttpOnly", "SameSite=Lax",
+    ]));
     await expired.agent.post("/api/auth/pair").set("Origin", origin).send({ code, name }).expect(201);
     await expired.agent.get("/api/auth/me").expect(200);
   });
@@ -314,6 +317,18 @@ describe("tablet pairing and permissions", () => {
     for (const code of [issued.code, leadingZeroCode, randomInt(100_000_000).toString().padStart(8, "0")]) {
       await request(app).post("/api/auth/pair").set("Origin", origin).send({ code }).expect(400, invalidCode);
     }
+  });
+
+  it("rejects malformed Unicode in a device name without consuming the pairing code", async () => {
+    const { agent } = await admin();
+    const { code } = await issueCode(agent);
+    const before = await database.device.count({ where: { familyId: familyA } });
+    await request(app).post("/api/auth/pair").set("Origin", origin)
+      .send({ code, name: "Fixture \ud800" }).expect(400);
+    expect(await database.device.count({ where: { familyId: familyA } })).toBe(before);
+    const validName = "😀".repeat(120);
+    const paired = await tablet(code, validName);
+    expect(paired.response.body.data.displayName).toBe(validName);
   });
 
   it("allows exactly one concurrent redemption and creates exactly one device and session", async () => {

@@ -6,7 +6,9 @@ info:
     DEVICE unless marked ADMIN. Unsafe methods require Origin matching APP_ORIGIN. One session role per browser.
     All resources scoped to authenticated family; outside-family IDs return 404. JSON response envelope data, except
     errors and empty responses. Multipart optional fields are omitted (not string null); use JSON PATCH to clear
-    nullable values.
+    nullable values. JSON GETs may return a bodyless 304 when If-None-Match matches the ETag.
+    Private GETs still check the session and family before answering a conditional request.
+    Authenticated media responses use private, no-store. Their URLs stay stable after replacement.
 servers:
 - url: /api
 security:
@@ -40,6 +42,8 @@ paths:
                     - status
                 required:
                 - data
+        '304':
+          $ref: '#/components/responses/NotModified'
         '500':
           $ref: '#/components/responses/Error500'
         '503':
@@ -51,7 +55,9 @@ paths:
       tags:
       - Auth
       summary: Log in as admin
-      description: 'Access: PUBLIC. '
+      description: >-
+        Public. A well-formed stale session cookie causes 401 INVALID_CREDENTIALS even when credentials are valid.
+        This response leaves the cookie unchanged. Use same-origin POST /auth/logout to clear it before retrying.
       responses:
         '200':
           description: Success
@@ -69,7 +75,7 @@ paths:
             Set-Cookie:
               schema:
                 type: string
-              description: Set or clear sk_session; HttpOnly, SameSite=Lax, Path=/api; Secure in production.
+              description: Set or clear sk_session; HttpOnly, SameSite=Lax, Path=/api; Secure when APP_ORIGIN uses HTTPS.
         '400':
           $ref: '#/components/responses/Error400'
         '401':
@@ -106,7 +112,10 @@ paths:
       tags:
       - Auth
       summary: Log out current session
-      description: 'Access: BOTH. '
+      description: >-
+        Both roles. Send a same-origin POST with an empty body. A valid session is deleted and returns 204.
+        A well-formed cookie for an expired, replaced, or revoked session returns 401 and clears the cookie.
+        After either response the browser can log in again, or pair using a current unused code.
       responses:
         '204':
           description: No content
@@ -114,11 +123,11 @@ paths:
             Set-Cookie:
               schema:
                 type: string
-              description: Set or clear sk_session; HttpOnly, SameSite=Lax, Path=/api; Secure in production.
+              description: Set or clear sk_session; HttpOnly, SameSite=Lax, Path=/api; Secure when APP_ORIGIN uses HTTPS.
         '400':
           $ref: '#/components/responses/Error400'
         '401':
-          $ref: '#/components/responses/Error401'
+          $ref: '#/components/responses/LogoutUnauthenticated'
         '403':
           $ref: '#/components/responses/Error403'
         '500':
@@ -143,6 +152,8 @@ paths:
                     $ref: '#/components/schemas/Identity'
                 required:
                 - data
+        '304':
+          $ref: '#/components/responses/NotModified'
         '401':
           $ref: '#/components/responses/Error401'
         '500':
@@ -183,7 +194,10 @@ paths:
       tags:
       - Auth
       summary: Pair a tablet
-      description: 'Access: PUBLIC. Optional name defaults to Tablet. Invalid, expired or used code returns 400.'
+      description: >-
+        Public. Optional name defaults to Tablet. Invalid, expired or used codes return 400 INVALID_LINK_CODE.
+        A well-formed stale session cookie also returns that error, leaves the cookie unchanged and does not consume
+        a valid code. Use same-origin POST /auth/logout to clear the cookie before retrying with a current code.
       responses:
         '201':
           description: Success
@@ -201,7 +215,7 @@ paths:
             Set-Cookie:
               schema:
                 type: string
-              description: Set or clear sk_session; HttpOnly, SameSite=Lax, Path=/api; Secure in production.
+              description: Set or clear sk_session; HttpOnly, SameSite=Lax, Path=/api; Secure when APP_ORIGIN uses HTTPS.
         '400':
           $ref: '#/components/responses/Error400'
         '403':
@@ -226,6 +240,7 @@ paths:
                   type: string
                   maxLength: 120
                   minLength: 1
+                  description: Trimmed nonblank device name. Must contain well-formed Unicode.
               required:
               - code
   /devices:
@@ -250,6 +265,8 @@ paths:
                       $ref: '#/components/schemas/Device'
                 required:
                 - data
+        '304':
+          $ref: '#/components/responses/NotModified'
         '401':
           $ref: '#/components/responses/Error401'
         '403':
@@ -285,7 +302,7 @@ paths:
           format: uuid
   /categories:
     get:
-      operationId: listCategorys
+      operationId: listCategories
       tags:
       - Categories
       summary: List categories
@@ -305,6 +322,8 @@ paths:
                       $ref: '#/components/schemas/Category'
                 required:
                 - data
+        '304':
+          $ref: '#/components/responses/NotModified'
         '401':
           $ref: '#/components/responses/Error401'
         '500':
@@ -372,6 +391,8 @@ paths:
                     $ref: '#/components/schemas/Category'
                 required:
                 - data
+        '304':
+          $ref: '#/components/responses/NotModified'
         '400':
           $ref: '#/components/responses/Error400'
         '401':
@@ -392,7 +413,7 @@ paths:
       tags:
       - Categories
       summary: Update Category metadata
-      description: 'Access: ADMIN. Omitted fields unchanged; explicit null clears nullable fields.'
+      description: 'Access: ADMIN. Supply the new category name.'
       responses:
         '200':
           description: Success
@@ -443,7 +464,7 @@ paths:
       tags:
       - Categories
       summary: Delete Category
-      description: 'Access: ADMIN. Deleting category detaches photos; deleting song clears slideshow setting.'
+      description: 'Access: ADMIN. Deleting a category detaches its photos.'
       responses:
         '204':
           description: No content
@@ -455,8 +476,6 @@ paths:
           $ref: '#/components/responses/Error403'
         '404':
           $ref: '#/components/responses/Error404'
-        '409':
-          $ref: '#/components/responses/Error409'
         '500':
           $ref: '#/components/responses/Error500'
       parameters:
@@ -488,6 +507,8 @@ paths:
                       $ref: '#/components/schemas/Photo'
                 required:
                 - data
+        '304':
+          $ref: '#/components/responses/NotModified'
         '400':
           $ref: '#/components/responses/Error400'
         '401':
@@ -509,8 +530,10 @@ paths:
       tags:
       - Photos
       summary: Create Photo
-      description: 'Access: ADMIN. Upload one image; title optional, defaults to filename stem. For multi-upload
-        send separate POST requests (max 20, concurrency 2).'
+      description: >-
+        Access: ADMIN. Upload one image; title optional, defaults to filename stem. For multi-upload send separate POST requests (max 20, concurrency 2).
+        Each image may be at most 25 MiB. The multipart body may be at most 25 MiB plus 128 KiB.
+        A full upload queue or a 15-second wait returns 503 UPLOAD_BUSY.
       responses:
         '201':
           description: Success
@@ -540,6 +563,8 @@ paths:
           $ref: '#/components/responses/Error422'
         '500':
           $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/UploadBusy'
       requestBody:
         required: true
         content:
@@ -586,6 +611,8 @@ paths:
                     $ref: '#/components/schemas/Photo'
                 required:
                 - data
+        '304':
+          $ref: '#/components/responses/NotModified'
         '400':
           $ref: '#/components/responses/Error400'
         '401':
@@ -628,8 +655,6 @@ paths:
           $ref: '#/components/responses/Error403'
         '404':
           $ref: '#/components/responses/Error404'
-        '409':
-          $ref: '#/components/responses/Error409'
         '500':
           $ref: '#/components/responses/Error500'
       parameters:
@@ -681,8 +706,6 @@ paths:
           $ref: '#/components/responses/Error403'
         '404':
           $ref: '#/components/responses/Error404'
-        '409':
-          $ref: '#/components/responses/Error409'
         '500':
           $ref: '#/components/responses/Error500'
       parameters:
@@ -714,6 +737,8 @@ paths:
                       $ref: '#/components/schemas/FamilyMember'
                 required:
                 - data
+        '304':
+          $ref: '#/components/responses/NotModified'
         '401':
           $ref: '#/components/responses/Error401'
         '500':
@@ -723,7 +748,10 @@ paths:
       tags:
       - Family
       summary: Create FamilyMember
-      description: 'Access: ADMIN. Required portrait; names may repeat.'
+      description: >-
+        Access: ADMIN. Required portrait; names may repeat.
+        The portrait may be at most 25 MiB. The multipart body may be at most 25 MiB plus 128 KiB.
+        A full upload queue or a 15-second wait returns 503 UPLOAD_BUSY.
       responses:
         '201':
           description: Success
@@ -751,6 +779,8 @@ paths:
           $ref: '#/components/responses/Error422'
         '500':
           $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/UploadBusy'
       requestBody:
         required: true
         content:
@@ -797,6 +827,8 @@ paths:
                     $ref: '#/components/schemas/FamilyMember'
                 required:
                 - data
+        '304':
+          $ref: '#/components/responses/NotModified'
         '400':
           $ref: '#/components/responses/Error400'
         '401':
@@ -839,8 +871,6 @@ paths:
           $ref: '#/components/responses/Error403'
         '404':
           $ref: '#/components/responses/Error404'
-        '409':
-          $ref: '#/components/responses/Error409'
         '500':
           $ref: '#/components/responses/Error500'
       parameters:
@@ -888,8 +918,6 @@ paths:
           $ref: '#/components/responses/Error403'
         '404':
           $ref: '#/components/responses/Error404'
-        '409':
-          $ref: '#/components/responses/Error409'
         '500':
           $ref: '#/components/responses/Error500'
       parameters:
@@ -921,6 +949,8 @@ paths:
                       $ref: '#/components/schemas/Song'
                 required:
                 - data
+        '304':
+          $ref: '#/components/responses/NotModified'
         '401':
           $ref: '#/components/responses/Error401'
         '500':
@@ -930,7 +960,10 @@ paths:
       tags:
       - Music
       summary: Create Song
-      description: 'Access: ADMIN. MP3 only; optional cover.'
+      description: >-
+        Access: ADMIN. MP3 only; optional cover.
+        MP3 audio may be at most 50 MiB and the optional cover at most 25 MiB. The multipart body may be at most 75 MiB plus 128 KiB.
+        A full upload queue or a 15-second wait returns 503 UPLOAD_BUSY.
       responses:
         '201':
           description: Success
@@ -958,6 +991,8 @@ paths:
           $ref: '#/components/responses/Error422'
         '500':
           $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/UploadBusy'
       requestBody:
         required: true
         content:
@@ -1002,6 +1037,8 @@ paths:
                     $ref: '#/components/schemas/Song'
                 required:
                 - data
+        '304':
+          $ref: '#/components/responses/NotModified'
         '400':
           $ref: '#/components/responses/Error400'
         '401':
@@ -1044,8 +1081,6 @@ paths:
           $ref: '#/components/responses/Error403'
         '404':
           $ref: '#/components/responses/Error404'
-        '409':
-          $ref: '#/components/responses/Error409'
         '500':
           $ref: '#/components/responses/Error500'
       parameters:
@@ -1077,7 +1112,7 @@ paths:
       tags:
       - Music
       summary: Delete Song
-      description: 'Access: ADMIN. Deleting category detaches photos; deleting song clears slideshow setting.'
+      description: 'Access: ADMIN. Deleting a song clears its slideshow assignment.'
       responses:
         '204':
           description: No content
@@ -1089,8 +1124,6 @@ paths:
           $ref: '#/components/responses/Error403'
         '404':
           $ref: '#/components/responses/Error404'
-        '409':
-          $ref: '#/components/responses/Error409'
         '500':
           $ref: '#/components/responses/Error500'
       parameters:
@@ -1106,11 +1139,13 @@ paths:
       tags:
       - Photos
       summary: Get protected WebP image
-      description: 'Access: BOTH. '
+      description: Both roles. The response is the full WebP.
       responses:
         '200':
           description: Authorized binary media
           headers:
+            Content-Length:
+              $ref: '#/components/headers/MediaLength'
             Cache-Control:
               schema:
                 type: string
@@ -1128,6 +1163,39 @@ paths:
           $ref: '#/components/responses/Error404'
         '500':
           $ref: '#/components/responses/Error500'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    head:
+      operationId: headPhotoImage
+      tags:
+      - Photos
+      summary: Get protected WebP response headers
+      description: Both roles. Same access checks as GET. The response has no body.
+      responses:
+        '200':
+          description: Full media response headers without a body
+          headers:
+            Content-Length:
+              $ref: '#/components/headers/MediaLength'
+            Cache-Control:
+              $ref: '#/components/headers/PrivateMediaCache'
+            Content-Type:
+              schema:
+                type: string
+                enum: [image/webp]
+        '400':
+          description: Invalid resource ID
+        '401':
+          description: A valid session is required
+        '404':
+          description: Media missing or outside the authenticated family
+        '500':
+          description: Internal error
       parameters:
       - name: id
         in: path
@@ -1141,11 +1209,13 @@ paths:
       tags:
       - Photos
       summary: Get protected WebP image
-      description: 'Access: BOTH. '
+      description: Both roles. The response is the full WebP.
       responses:
         '200':
           description: Authorized binary media
           headers:
+            Content-Length:
+              $ref: '#/components/headers/MediaLength'
             Cache-Control:
               schema:
                 type: string
@@ -1163,6 +1233,39 @@ paths:
           $ref: '#/components/responses/Error404'
         '500':
           $ref: '#/components/responses/Error500'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    head:
+      operationId: headPhotoThumbnail
+      tags:
+      - Photos
+      summary: Get protected WebP response headers
+      description: Both roles. Same access checks as GET. The response has no body.
+      responses:
+        '200':
+          description: Full media response headers without a body
+          headers:
+            Content-Length:
+              $ref: '#/components/headers/MediaLength'
+            Cache-Control:
+              $ref: '#/components/headers/PrivateMediaCache'
+            Content-Type:
+              schema:
+                type: string
+                enum: [image/webp]
+        '400':
+          description: Invalid resource ID
+        '401':
+          description: A valid session is required
+        '404':
+          description: Media missing or outside the authenticated family
+        '500':
+          description: Internal error
       parameters:
       - name: id
         in: path
@@ -1176,11 +1279,13 @@ paths:
       tags:
       - Family
       summary: Get protected WebP image
-      description: 'Access: BOTH. '
+      description: Both roles. The response is the full WebP.
       responses:
         '200':
           description: Authorized binary media
           headers:
+            Content-Length:
+              $ref: '#/components/headers/MediaLength'
             Cache-Control:
               schema:
                 type: string
@@ -1205,12 +1310,48 @@ paths:
         schema:
           type: string
           format: uuid
+    head:
+      operationId: headMemberImage
+      tags:
+      - Family
+      summary: Get protected WebP response headers
+      description: Both roles. Same access checks as GET. The response has no body.
+      responses:
+        '200':
+          description: Full media response headers without a body
+          headers:
+            Content-Length:
+              $ref: '#/components/headers/MediaLength'
+            Cache-Control:
+              $ref: '#/components/headers/PrivateMediaCache'
+            Content-Type:
+              schema:
+                type: string
+                enum: [image/webp]
+        '400':
+          description: Invalid resource ID
+        '401':
+          description: A valid session is required
+        '404':
+          description: Media missing or outside the authenticated family
+        '500':
+          description: Internal error
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
     put:
       operationId: replaceMemberImage
       tags:
       - Family
       summary: Replace family portrait
-      description: 'Access: ADMIN. '
+      description: >-
+        Access: ADMIN.
+        The portrait may be at most 25 MiB. The multipart body may be at most 25 MiB plus 128 KiB.
+        A full upload queue or a 15-second wait returns 503 UPLOAD_BUSY.
       responses:
         '200':
           description: Success
@@ -1242,6 +1383,8 @@ paths:
           $ref: '#/components/responses/Error422'
         '500':
           $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/UploadBusy'
       parameters:
       - name: id
         in: path
@@ -1268,11 +1411,13 @@ paths:
       tags:
       - Family
       summary: Get protected WebP image
-      description: 'Access: BOTH. '
+      description: Both roles. The response is the full WebP.
       responses:
         '200':
           description: Authorized binary media
           headers:
+            Content-Length:
+              $ref: '#/components/headers/MediaLength'
             Cache-Control:
               schema:
                 type: string
@@ -1290,6 +1435,39 @@ paths:
           $ref: '#/components/responses/Error404'
         '500':
           $ref: '#/components/responses/Error500'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    head:
+      operationId: headMemberThumbnail
+      tags:
+      - Family
+      summary: Get protected WebP response headers
+      description: Both roles. Same access checks as GET. The response has no body.
+      responses:
+        '200':
+          description: Full media response headers without a body
+          headers:
+            Content-Length:
+              $ref: '#/components/headers/MediaLength'
+            Cache-Control:
+              $ref: '#/components/headers/PrivateMediaCache'
+            Content-Type:
+              schema:
+                type: string
+                enum: [image/webp]
+        '400':
+          description: Invalid resource ID
+        '401':
+          description: A valid session is required
+        '404':
+          description: Media missing or outside the authenticated family
+        '500':
+          description: Internal error
       parameters:
       - name: id
         in: path
@@ -1303,11 +1481,13 @@ paths:
       tags:
       - Music
       summary: Get protected WebP image
-      description: 'Access: BOTH. '
+      description: Both roles. The response is the full WebP.
       responses:
         '200':
           description: Authorized binary media
           headers:
+            Content-Length:
+              $ref: '#/components/headers/MediaLength'
             Cache-Control:
               schema:
                 type: string
@@ -1332,12 +1512,48 @@ paths:
         schema:
           type: string
           format: uuid
+    head:
+      operationId: headSongCover
+      tags:
+      - Music
+      summary: Get protected WebP response headers
+      description: Both roles. Same access checks as GET. The response has no body.
+      responses:
+        '200':
+          description: Full media response headers without a body
+          headers:
+            Content-Length:
+              $ref: '#/components/headers/MediaLength'
+            Cache-Control:
+              $ref: '#/components/headers/PrivateMediaCache'
+            Content-Type:
+              schema:
+                type: string
+                enum: [image/webp]
+        '400':
+          description: Invalid resource ID
+        '401':
+          description: A valid session is required
+        '404':
+          description: Media missing or outside the authenticated family
+        '500':
+          description: Internal error
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
     put:
       operationId: replaceSongCover
       tags:
       - Music
       summary: Set or replace song cover
-      description: 'Access: ADMIN. '
+      description: >-
+        Access: ADMIN.
+        The cover may be at most 25 MiB. The multipart body may be at most 25 MiB plus 128 KiB.
+        A full upload queue or a 15-second wait returns 503 UPLOAD_BUSY.
       responses:
         '200':
           description: Success
@@ -1369,6 +1585,8 @@ paths:
           $ref: '#/components/responses/Error422'
         '500':
           $ref: '#/components/responses/Error500'
+        '503':
+          $ref: '#/components/responses/UploadBusy'
       parameters:
       - name: id
         in: path
@@ -1423,11 +1641,13 @@ paths:
       tags:
       - Music
       summary: Get protected WebP image
-      description: 'Access: BOTH. '
+      description: Both roles. The response is the full WebP.
       responses:
         '200':
           description: Authorized binary media
           headers:
+            Content-Length:
+              $ref: '#/components/headers/MediaLength'
             Cache-Control:
               schema:
                 type: string
@@ -1452,17 +1672,54 @@ paths:
         schema:
           type: string
           format: uuid
+    head:
+      operationId: headSongThumbnail
+      tags:
+      - Music
+      summary: Get protected WebP response headers
+      description: Both roles. Same access checks as GET. The response has no body.
+      responses:
+        '200':
+          description: Full media response headers without a body
+          headers:
+            Content-Length:
+              $ref: '#/components/headers/MediaLength'
+            Cache-Control:
+              $ref: '#/components/headers/PrivateMediaCache'
+            Content-Type:
+              schema:
+                type: string
+                enum: [image/webp]
+        '400':
+          description: Invalid resource ID
+        '401':
+          description: A valid session is required
+        '404':
+          description: Media missing or outside the authenticated family
+        '500':
+          description: Internal error
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
   /music/{id}/audio:
     get:
       operationId: songAudio
       tags:
       - Music
       summary: Stream protected MP3
-      description: 'Access: BOTH. '
+      description: >-
+        Both roles. Send one closed, open-ended, or suffix byte range to request 206. Malformed, multiple,
+        unsupported or unsatisfiable ranges return a bodyless 416. If-Range causes the server to send the full file.
       responses:
         '200':
           description: Authorized binary media
           headers:
+            Content-Length:
+              $ref: '#/components/headers/MediaLength'
             Cache-Control:
               schema:
                 type: string
@@ -1486,6 +1743,8 @@ paths:
         '206':
           description: Partial content
           headers:
+            Content-Length:
+              $ref: '#/components/headers/MediaLength'
             Content-Range:
               schema:
                 type: string
@@ -1501,8 +1760,14 @@ paths:
                 type: string
                 format: binary
         '416':
-          description: Unsatisfiable range
+          description: Rejected range with an empty body
           headers:
+            Content-Length:
+              $ref: '#/components/headers/MediaLength'
+            Cache-Control:
+              $ref: '#/components/headers/PrivateMediaCache'
+            Accept-Ranges:
+              $ref: '#/components/headers/AudioRanges'
             Content-Range:
               schema:
                 type: string
@@ -1519,6 +1784,47 @@ paths:
         schema:
           type: string
         description: Single byte range; e.g. bytes=0-1023
+      - name: If-Range
+        in: header
+        required: false
+        schema:
+          type: string
+        description: Any nonempty value causes a full 200 response. Audio has no range validator.
+    head:
+      operationId: headSongAudio
+      tags:
+      - Music
+      summary: Get protected MP3 response headers
+      description: Both roles. Same access checks as GET. Range is ignored.
+      responses:
+        '200':
+          description: Full media response headers without a body
+          headers:
+            Content-Length:
+              $ref: '#/components/headers/MediaLength'
+            Cache-Control:
+              $ref: '#/components/headers/PrivateMediaCache'
+            Accept-Ranges:
+              $ref: '#/components/headers/AudioRanges'
+            Content-Type:
+              schema:
+                type: string
+                enum: [audio/mpeg]
+        '400':
+          description: Invalid resource ID
+        '401':
+          description: A valid session is required
+        '404':
+          description: Media missing or outside the authenticated family
+        '500':
+          description: Internal error
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
   /slideshow:
     get:
       operationId: getSlideshow
@@ -1539,6 +1845,8 @@ paths:
                     $ref: '#/components/schemas/Slideshow'
                 required:
                 - data
+        '304':
+          $ref: '#/components/responses/NotModified'
         '401':
           $ref: '#/components/responses/Error401'
         '500':
@@ -1563,6 +1871,8 @@ paths:
                     $ref: '#/components/schemas/SlideshowSettings'
                 required:
                 - data
+        '304':
+          $ref: '#/components/responses/NotModified'
         '401':
           $ref: '#/components/responses/Error401'
         '500':
@@ -1616,6 +1926,19 @@ paths:
                   nullable: true
               minProperties: 1
 components:
+  headers:
+    MediaLength:
+      schema:
+        type: integer
+        minimum: 0
+    PrivateMediaCache:
+      schema:
+        type: string
+        enum: ['private, no-store']
+    AudioRanges:
+      schema:
+        type: string
+        enum: [bytes]
   securitySchemes:
     sessionCookie:
       type: apiKey
@@ -1893,6 +2216,33 @@ components:
       - settings
       - photos
   responses:
+    NotModified:
+      description: If-None-Match matched the authorized JSON representation. No response body.
+      headers:
+        ETag:
+          schema:
+            type: string
+    LogoutUnauthenticated:
+      description: A valid session is required. A well-formed stale session cookie is cleared.
+      headers:
+        Set-Cookie:
+          description: Present when clearing a stale sk_session cookie.
+          schema:
+            type: string
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    UploadBusy:
+      description: The upload queue is full or the request waited 15 seconds. Retry the upload shortly.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: UPLOAD_BUSY
+              message: The upload service is busy. Try again shortly.
     Error500:
       description: Internal error
       content:
@@ -1925,6 +2275,12 @@ components:
             $ref: '#/components/schemas/Error'
     Error429:
       description: Rate limit exceeded
+      headers:
+        Retry-After:
+          description: Seconds to wait before trying again, when supplied.
+          schema:
+            type: integer
+            minimum: 0
       content:
         application/json:
           schema:

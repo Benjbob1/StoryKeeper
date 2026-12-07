@@ -6,7 +6,7 @@ import { z } from "zod";
 import type { readConfig } from "../../config.ts";
 import type { PrismaClient } from "../../generated/prisma/client.ts";
 import { HttpError } from "../../middleware/errors.ts";
-import { parseJson, requireEmptyBody } from "../../middleware/input.ts";
+import { parseJson, requireEmptyBody, textField } from "../../middleware/input.ts";
 import { authenticated, requestTokenHash, requireAdmin, sessionCookie } from "../../middleware/session.ts";
 import { createLinkCode, login, pair } from "./service.ts";
 
@@ -17,7 +17,7 @@ const loginInput = z.strictObject({
 
 const pairInput = z.strictObject({
   code: z.string().length(8).regex(/^[0-9]{8}$/),
-  name: z.string().trim().min(1).max(120).refine((value) => !value.includes("\0")).default("Tablet"),
+  name: textField(120, true).default("Tablet"),
 });
 
 function authLimit(limit: number, keyGenerator?: Options["keyGenerator"]) {

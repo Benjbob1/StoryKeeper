@@ -14,7 +14,7 @@ import { seedDemo } from "../prisma/demo.ts";
 import { createApp } from "../src/app.ts";
 import { databaseUrl, loadLocalEnv } from "../src/config.ts";
 import { createDatabase } from "../src/db.ts";
-import { maxImageBytes } from "../src/storage/images.ts";
+import { maxImageBytes, withImageJob } from "../src/storage/images.ts";
 import { LocalStorage } from "../src/storage/local.ts";
 import { createPhoto } from "../src/modules/photos/service.ts";
 
@@ -259,7 +259,45 @@ it("allows only two staged image jobs and isolates failures across independent p
   expect((await readdir(storage.root)).filter((entry) => !initial.includes(entry))).toHaveLength(4);
 });
 
+it("rejects a full upload queue before staging, removes canceled waiters, and releases timed-out waiters", async () => {
+  const release = Promise.withResolvers<void>();
+  const signal = new AbortController().signal;
+  const active = Promise.all([withImageJob(signal, () => release.promise), withImageJob(signal, () => release.promise)]);
+  const canceled = new AbortController();
+  const queuedWork = vi.fn(async () => {});
+  const busy = { status: 503, code: "UPLOAD_BUSY" };
+  const initial = await readdir(storage.root);
+  const queued: Promise<unknown>[] = [];
+  try {
+    const canceledJob = withImageJob(canceled.signal, queuedWork).catch((error: unknown) => error);
+    canceled.abort();
+    expect(await canceledJob).toBe(canceled.signal.reason);
+
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    for (let index = 0; index < 4; index++) {
+      queued.push(withImageJob(signal, queuedWork).catch((error: unknown) => error));
+    }
+    await upload().expect("Connection", "close").expect(503, {
+      error: { code: "UPLOAD_BUSY", message: "The upload service is busy. Try again shortly." },
+    });
+    expect(await readdir(storage.root)).toEqual(initial);
+    await vi.advanceTimersByTimeAsync(15_000);
+    for (const result of await Promise.all(queued)) expect(result).toMatchObject(busy);
+    expect(queuedWork).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+    release.resolve();
+    await Promise.all([active, ...queued]);
+  }
+  await upload().expect(201);
+});
+
 it("creates, reads, sorts, renames and deletes categories with normalized per-family uniqueness", async () => {
+  const cached = await admin.get(categories).expect(200);
+  const etag: string = cached.headers.etag;
+  expect(etag).toBeTruthy();
+  await admin.get(categories).set("If-None-Match", etag).expect(304).expect("");
+  await request(app).get(categories).set("If-None-Match", etag).expect(401);
   const zebra = await category("Zebra");
   const alpha = await category("  Alpha  ");
   await category("alpha", outsider);

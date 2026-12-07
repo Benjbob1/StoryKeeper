@@ -1,6 +1,8 @@
 import { execFile } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
-import { mkdtemp, readdir, rm, unlink, utimes, writeFile } from "node:fs/promises";
+import { once } from "node:events";
+import { mkdtemp, readdir, rm, stat, unlink, utimes, writeFile } from "node:fs/promises";
+import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -284,6 +286,50 @@ it("accepts an MP3 exactly at the 50 MiB limit with a cover", async () => {
   await admin.get(audioUrl).set("Range", "bytes=-4").expect(206).expect("Content-Length", "4");
 });
 
+it("stops staging an oversized cover while the multipart body is still open", async () => {
+  const login = await request(app).post("/api/auth/login").set("Origin", origin)
+    .send({ email: `${familyA}@storykeeper.example`, password }).expect(200);
+  const cookie = (login.headers["set-cookie"] as unknown as string[])[0].split(";")[0];
+  const before = await readdir(storage.root);
+  const server = app.listen(0, "127.0.0.1");
+  try {
+    await once(server, "listening");
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("Fixture server did not start.");
+    const upload = httpRequest({ host: "127.0.0.1", port: address.port, path: music, method: "POST",
+      headers: { Origin: origin, Cookie: cookie, "Content-Type": "multipart/form-data; boundary=fixture" } });
+    const received = once(upload, "response");
+    try {
+      upload.write('--fixture\r\nContent-Disposition: form-data; name="cover"; filename="fiction.png"\r\n\r\n');
+      upload.write(Buffer.alloc(maxImageBytes - 65_536));
+      let stagedDirectory = "";
+      await vi.waitFor(async () => {
+        const [directory] = (await readdir(storage.root)).filter((name) => name.startsWith(".upload-"));
+        expect(directory).toBeTruthy();
+        stagedDirectory = join(storage.root, directory);
+        const [file] = await readdir(stagedDirectory);
+        expect(file).toBeTruthy();
+        expect((await stat(join(stagedDirectory, file))).size).toBeGreaterThan(24 * 1024 * 1024);
+      });
+      upload.write(Buffer.alloc(131_072));
+      await vi.waitFor(async () => expect(await readdir(stagedDirectory)).toEqual([]));
+      upload.end("\r\n--fixture--\r\n");
+      const [response] = await received;
+      const drained = once(response, "end");
+      response.resume();
+      expect(response.statusCode).toBe(413);
+      await drained;
+      expect(await readdir(storage.root)).toEqual(before);
+    } finally {
+      upload.destroy();
+      await received.catch(() => {});
+    }
+  } finally {
+    server.closeAllConnections();
+    await new Promise<void>((done) => server.close(() => done()));
+  }
+});
+
 it("accepts stereo variable-bitrate MPEG-1 and lower-rate MPEG-2 frames", async () => {
   const mpeg1 = Buffer.alloc(417);
   const padded = Buffer.alloc(523);
@@ -412,6 +458,39 @@ it("rejects stale portrait and cover replacements and preserves current files if
   expect(await readdir(storage.root)).toEqual(before);
   const image = await admin.get(person.imageUrl).expect(200);
   expect(await sharp(image.body).metadata()).toMatchObject({ width: 24, height: 12 });
+});
+
+it.each(["portrait", "cover"] as const)("cleans new %s files when deletion wins during replacement", async (variant) => {
+  const before = await readdir(storage.root);
+  const [mediaUrl, deleteUrl] = variant === "portrait"
+    ? await createPortrait().expect(201).then((response) => {
+      const { id, imageUrl } = member(response);
+      return [imageUrl, `${family}/${id}`];
+    })
+    : await uploadSong().attach("cover", portrait, "fiction.jpg").expect(201).then((response) => {
+      const { id, coverUrl } = song(response);
+      return [coverUrl!, `${music}/${id}`];
+    });
+  const staged = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  const put = storage.put.bind(storage);
+  vi.spyOn(storage, "put").mockImplementationOnce(async (key, input) => {
+    await put(key, input);
+    staged.resolve();
+    await resume.promise;
+  });
+  const replacing = admin.put(mediaUrl).set("Origin", origin)
+    .attach(variant === "portrait" ? "image" : "cover", replacement, "fiction.png").then((response) => response);
+  try {
+    await Promise.race([staged.promise, replacing.then(() => { throw new Error("Replacement finished before staging."); })]);
+    await admin.delete(deleteUrl).set("Origin", origin).expect(204);
+  } finally {
+    resume.resolve();
+    await replacing;
+  }
+  expect((await replacing).status).toBe(404);
+  await admin.get(mediaUrl).expect(404);
+  expect(await readdir(storage.root)).toEqual(before);
 });
 
 it("keeps failed file deletions private and returns 404 for a missing audio file", async () => {

@@ -85,6 +85,17 @@ function Assert-Settings($Actual, [hashtable]$Expected) {
         $Actual.backgroundSongId -eq $Expected.backgroundSongId) 'Unexpected slideshow settings.'
 }
 
+function New-FixturePhoto([string]$Title, [string]$MemoryDate) {
+    $png = 'iVBORw0KGgoAAAANSUhEUgAAAgAAAAEACAMAAADyTj5VAAAAA1BMVEVJeG6V3TQ0AAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAl0lEQVR4nO3QAQ0AAADCoPdP7ewBESgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPjABHgABP0Fz6wAAAABJRU5ErkJggg=='
+    $form = [Net.Http.MultipartFormDataContent]::new()
+    $form.Add([Net.Http.StringContent]::new($Title), 'title')
+    if ($MemoryDate) { $form.Add([Net.Http.StringContent]::new($MemoryDate), 'memoryDate') }
+    $image = [Net.Http.ByteArrayContent]::new([Convert]::FromBase64String($png))
+    $image.Headers.ContentType = [Net.Http.Headers.MediaTypeHeaderValue]::new('image/png')
+    $form.Add($image, 'image', 'fictional-photo.png')
+    return ,$form
+}
+
 function New-FixtureSong([string]$Title) {
     # Forty-five MPEG Layer III frames encoding roughly one second of silence.
     $bytes = [byte[]]::new(45 * 417)
@@ -103,6 +114,12 @@ function New-FixtureSong([string]$Title) {
 $slideshow = '/api/slideshow'
 $settings = "$slideshow/settings"
 $fixture = "T05 smoke $([guid]::NewGuid().ToString('N'))"
+$photoFixtures = @(
+    @{ Title = "$fixture undated"; Date = $null },
+    @{ Title = "$fixture later"; Date = '2020-06-15' },
+    @{ Title = "$fixture earlier"; Date = '2010-03-12' }
+)
+$attemptedPhotoTitles = @()
 $original = $null
 $failed = $false
 $loginAttempted = $false
@@ -134,12 +151,20 @@ try {
     }
     Write-Host "PASS  $step"
 
-    $step = 'Private access and photo list'
+    $step = 'Private access and chronological photo order'
     $null = Invoke-SmokeRequest $anonymous GET $slideshow 401
     $null = Invoke-SmokeRequest $anonymous GET $settings 401
     $null = Invoke-SmokeRequest $anonymous PATCH $settings 401 -Json @{ autoplay = $false }
+    $createdPhotos = @(foreach ($photo in $photoFixtures) {
+        $attemptedPhotoTitles += $photo.Title
+        $created = Invoke-SmokeRequest $admin POST '/api/photos' 201 -Form (New-FixturePhoto $photo.Title $photo.Date)
+        Assert-Smoke ($created.title -ceq $photo.Title -and $created.memoryDate -ceq $photo.Date) 'Unexpected fixture photo metadata.'
+        ([guid]$created.id).ToString('D')
+    })
     $show = Invoke-SmokeRequest $admin GET $slideshow 200
     Assert-Settings $show.settings $original
+    $fixturePhotoIds = @($show.photos | Where-Object { $_.id -cin $createdPhotos } | ForEach-Object { $_.id })
+    Assert-Smoke (($fixturePhotoIds -join ',') -ceq ($createdPhotos[2, 1, 0] -join ',')) 'Expected earlier, later, then undated fixture in the slideshow.'
     $photos = @(Invoke-SmokeRequest $admin GET '/api/photos' 200)
     $showIds = @($show.photos | ForEach-Object { $_.id }) -join ','
     $photoIds = @($photos | ForEach-Object { $_.id }) -join ','
@@ -195,14 +220,15 @@ try {
         }
     }
     foreach ($target in @(
-        @{ Attempted = $songAttempted; Path = '/api/music'; Field = 'title' },
-        @{ Attempted = $pairAttempted; Path = '/api/devices'; Field = 'name' }
+        @{ Markers = $attemptedPhotoTitles; Path = '/api/photos'; Field = 'title' },
+        @{ Markers = @(if ($songAttempted) { $fixture }); Path = '/api/music'; Field = 'title' },
+        @{ Markers = @(if ($pairAttempted) { $fixture }); Path = '/api/devices'; Field = 'name' }
     )) {
-        if (-not $target.Attempted) { continue }
+        if (-not $target.Markers) { continue }
         try {
             $items = Invoke-SmokeRequest $admin GET $target.Path 200
             foreach ($item in $items) {
-                if ($item.($target.Field) -ceq $fixture) {
+                if ($item.($target.Field) -cin $target.Markers) {
                     $id = ([guid]$item.id).ToString('D')
                     $null = Invoke-SmokeRequest $admin DELETE "$($target.Path)/$id" @(204, 404)
                 }

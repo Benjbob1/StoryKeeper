@@ -1,4 +1,5 @@
 import { rm } from "node:fs/promises";
+import { pipeline, Transform } from "node:stream";
 import type { Writable } from "node:stream";
 import type { Request, Response } from "express";
 import multer from "multer";
@@ -37,6 +38,31 @@ function limitMultipart(request: Request, parser: Writable, maxMultipartBytes: n
 type UploadFile = { name: string; maxBytes: number };
 type StagedFiles = Record<string, Express.Multer.File[] | undefined>;
 
+function boundedDiskStorage(directory: string, files: UploadFile[], largestFile: number): multer.StorageEngine {
+  const disk = multer.diskStorage({ destination: (_req, _file, done) => done(null, directory) });
+  return {
+    _handleFile(request, file, done) {
+      const maxBytes = files.find(({ name }) => name === file.fieldname)?.maxBytes ?? largestFile;
+      if (maxBytes < largestFile) {
+        let bytes = 0;
+        const source = file.stream;
+        const bounded = new Transform({
+          transform(chunk: Buffer, _encoding, callback) {
+            bytes += chunk.length;
+            if (bytes > maxBytes) callback(tooLarge());
+            else callback(null, chunk);
+          },
+        });
+        // Keep Multer's file object so its disk engine tracks and closes the same write on abort.
+        Object.defineProperty(file, "stream", { value: bounded });
+        pipeline(source, bounded, () => { /* Multer handles stream errors and rolls back staging. */ });
+      }
+      disk._handleFile(request, file, done);
+    },
+    _removeFile: disk._removeFile.bind(disk),
+  };
+}
+
 async function parseUpload(
   request: Request,
   response: Response,
@@ -45,11 +71,12 @@ async function parseUpload(
   fields: number,
   maxMultipartBytes: number,
 ) {
+  const largestFile = Math.max(...files.map(({ maxBytes }) => maxBytes));
   const options = {
-    storage: multer.diskStorage({ destination: (_req, _file, done) => done(null, directory) }),
+    storage: boundedDiskStorage(directory, files, largestFile),
     limits: {
       files: files.length, fields, parts: files.length + fields,
-      fileSize: Math.max(...files.map(({ maxBytes }) => maxBytes)) + 1, fieldSize: 8_000,
+      fileSize: largestFile, fieldSize: 8_000,
       fieldNameSize: 32, fieldNestingDepth: 0,
     },
     defParamCharset: "utf8",
@@ -111,6 +138,9 @@ export async function withMediaUpload<T>(
           .catch(() => console.error("Temporary upload cleanup failed."));
       }
     });
+  } catch (error) {
+    if (error instanceof HttpError && error.code === "UPLOAD_BUSY") response.set("Connection", "close");
+    throw error;
   } finally {
     response.off("close", abort);
   }
