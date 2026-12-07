@@ -10,6 +10,7 @@ import { deviceRoutes } from "./modules/devices/routes.ts";
 import { familyRoutes } from "./modules/family/routes.ts";
 import { musicRoutes } from "./modules/music/routes.ts";
 import { photoRoutes } from "./modules/photos/routes.ts";
+import { slideshowRoutes } from "./modules/slideshow/routes.ts";
 import { LocalStorage } from "./storage/local.ts";
 
 export function createApp(
@@ -38,7 +39,7 @@ export function createApp(
   const requireSession = sessionMiddleware(database);
   app.use("/api/auth", authRoutes(database, config, requireSession));
   app.use("/api/devices", deviceRoutes(database, requireSession));
-  app.use(["/api/photos", "/api/categories", "/api/family", "/api/music"], (_request, response, next) => {
+  app.use(["/api/photos", "/api/categories", "/api/family", "/api/music", "/api/slideshow"], (_request, response, next) => {
     response.set("Cache-Control", "private, no-store");
     next();
   });
@@ -46,6 +47,7 @@ export function createApp(
   app.use("/api/categories", categoryRoutes(database, requireSession));
   app.use("/api/family", familyRoutes(database, storage, requireSession));
   app.use("/api/music", musicRoutes(database, storage, requireSession));
+  app.use("/api/slideshow", slideshowRoutes(database, requireSession));
 
   app.get("/api/health", async (_request, response) => {
     response.set("Cache-Control", "no-store");

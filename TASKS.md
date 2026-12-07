@@ -23,7 +23,7 @@ Dates are planning targets, not estimates or guarantees. Complete acceptance cri
 - Acceptance: CRUD and media routes match contract; reject corrupt audio and invalid cover; replace/delete cleans old files; HTTP Range 206/416; unauthenticated and cross-family access denied; four fictional members for training; thumbnail URLs display in real browser.
 
 ## 11 December — T05 Slideshow (P0)
-- [ ] GET slideshow and settings, PATCH settings, optional background song. Integrate with frontend contract.
+- [x] GET slideshow and settings, PATCH settings, optional background song. Implemented the existing OpenAPI contract for frontend integration.
 - Acceptance: defaults, duration 1..60, stable ordering/empty list, settings persist across reload, null background clears, other-family song rejected, deleting assigned song clears setting; device GET allowed/PATCH forbidden. Frontend handles playback/empty state.
 
 ## 11–12 December — T06 Integration and deploy (P0)

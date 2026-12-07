@@ -49,6 +49,14 @@ export async function getSong(database: PrismaClient, familyId: string, id: stri
   return songDto(song);
 }
 
+export async function lockSong(database: Prisma.TransactionClient, familyId: string, id: string) {
+  // Keep the validated song available until the settings write commits.
+  const [song] = await database.$queryRaw<{ id: string }[]>`
+    SELECT id FROM songs WHERE id = ${id}::uuid AND family_id = ${familyId}::uuid FOR KEY SHARE
+  `;
+  if (!song) throw missingSong();
+}
+
 export async function createSong(
   database: PrismaClient, storage: LocalStorage, familyId: string, metadata: SongMetadata & { title: string },
   audioPath: string, images: ImagePair | undefined, signal: AbortSignal,

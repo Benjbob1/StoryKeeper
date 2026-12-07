@@ -48,7 +48,7 @@ async function photosWithCategories(database: Prisma.TransactionClient, familyId
   return photos.map((photo) => photoDto(photo, byId.get(photo.categoryId ?? "") ?? null));
 }
 
-export async function listPhotos(database: PrismaClient, familyId: string, categoryId: string | undefined) {
+export async function listPhotos(database: PrismaClient, familyId: string, categoryId?: string) {
   if (categoryId !== undefined) await getCategory(database, familyId, categoryId);
   const photos = await database.photo.findMany({
     where: { familyId, categoryId },

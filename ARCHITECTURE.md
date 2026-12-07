@@ -47,6 +47,8 @@ Portrait and cover mutations compare the previous keys in the family-scoped writ
 ## Sorting and slideshow
 Photos order memoryDate ascending with nulls last, createdAt ascending, id ascending. Categories sort normalizedName then id; family members name then id; songs title then id; devices newest first then id. Category normalizedName = trimmed NFKC lowercase (validate length), duplicate within family => 409. Default slideshow settings 5 s/autoplay true/no music created with family or lazily via upsert on admin update; GET returns defaults if absent. `GET /slideshow` returns settings and ordered photos using same DTO as photo list. Frontend manages timer/audio, handles browser autoplay restrictions and empty content. Memory training: four distinct names, no server state.
 
+The T05 slideshow router uses the shared session, Origin and private cache middleware. Both roles can read settings and slideshow data. Admin PATCH upserts only the supplied fields for the authenticated family. When assigning music, the transaction locks the family-scoped song until the upsert commits. Later deletion clears the setting through the existing foreign key.
+
 ## Deployment and quality
 ### Local development (Windows / IntelliJ)
 Use Docker Compose with PostgreSQL 17 and a named database volume, binding the development DB port to 127.0.0.1 only if the backend runs on the host. Run the backend using npm on Windows or its Docker image; use a gitignored local MEDIA_ROOT on host or a named media volume when containerized. Keep test DB/temporary storage distinct. Provide tested PowerShell-friendly startup instructions, .env.example and a minimal backend.http health request; add auth/media examples when implemented. No real credentials in HTTP request files.

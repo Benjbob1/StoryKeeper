@@ -410,6 +410,93 @@ Range: bytes=99999999-
 # @no-cookie-jar
 GET {{origin}}/api/music/{{skSongId}}/audio
 
+### Read and save the original slideshow settings before editing
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/slideshow/settings
+Cookie: {{skAdminCookie}}
+
+> {%
+  if (response.status === 200) client.global.set("skOriginalSlideshow", JSON.stringify(response.body.data));
+%}
+
+### Read the slideshow as admin
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/slideshow
+Cookie: {{skAdminCookie}}
+
+### Update duration and autoplay while preserving the original song
+# @no-log
+# @no-cookie-jar
+PATCH {{origin}}/api/slideshow/settings
+Origin: {{origin}}
+Cookie: {{skAdminCookie}}
+Content-Type: application/json
+
+{ "displayDuration": 12, "autoplay": false }
+
+### Assign the fictional uploaded song
+# @no-log
+# @no-cookie-jar
+PATCH {{origin}}/api/slideshow/settings
+Origin: {{origin}}
+Cookie: {{skAdminCookie}}
+Content-Type: application/json
+
+{ "backgroundSongId": "{{skSongId}}" }
+
+### Clear background music
+# @no-log
+# @no-cookie-jar
+PATCH {{origin}}/api/slideshow/settings
+Origin: {{origin}}
+Cookie: {{skAdminCookie}}
+Content-Type: application/json
+
+{ "backgroundSongId": null }
+
+### Read slideshow on the tablet
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/slideshow
+Cookie: {{skTabletCookie}}
+
+### Read slideshow settings on the tablet
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/slideshow/settings
+Cookie: {{skTabletCookie}}
+
+### Tablet cannot change slideshow settings (403)
+# @no-log
+# @no-cookie-jar
+PATCH {{origin}}/api/slideshow/settings
+Origin: {{origin}}
+Cookie: {{skTabletCookie}}
+Content-Type: application/json
+
+{ "autoplay": true }
+
+### Slideshow without a session (401)
+# @no-log
+# @no-cookie-jar
+GET {{origin}}/api/slideshow
+
+### Restore the original slideshow settings before deleting fixtures
+# @no-log
+# @no-cookie-jar
+PATCH {{origin}}/api/slideshow/settings
+Origin: {{origin}}
+Cookie: {{skAdminCookie}}
+Content-Type: application/json
+
+{{skOriginalSlideshow}}
+
+> {%
+  if (response.status === 200) client.global.clear("skOriginalSlideshow");
+%}
+
 ### Admin revokes the paired tablet
 # @no-log
 # @no-cookie-jar

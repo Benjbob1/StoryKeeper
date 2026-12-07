@@ -95,6 +95,20 @@ await fetch("/api/auth/login", {
 
 In the same browser profile, open `/api/family`, then open a `thumbnailUrl` from its response. The thumbnail should display as an image. Repeat with an `audioUrl` from `/api/music` to open the browser's audio player. Use an audible fictional MP3 if you want to hear playback. Use a private window with no session to verify that the same URLs return `401`.
 
+### Try the slideshow locally
+
+Use the seeded fictional local family while no other client is editing its slideshow settings. From `backend`, with the local backend running:
+
+```powershell
+powershell -NoProfile -File .\scripts\smoke-t05.ps1 -BaseUrl http://localhost:3000 -AdminEmail admin@storykeeper.example
+```
+
+Enter the fictional seed password at the prompt. The loopback-only smoke test checks the returned photo order against the photo list, exercises settings and background music, then restores the original values, deletes its song, revokes its tablet and logs out. The revoked device and used pairing code follow normal server retention.
+
+In IntelliJ, run the slideshow blocks after logging in, pairing and uploading the fictional song, and before revoking the tablet or deleting the song. Run the settings snapshot first and the restore block last. To check chronological ordering visually in the JSON, create fictional photos with different memory dates and one without a date. The undated photo belongs at the end.
+
+`GET /api/slideshow` returns the complete ordered photo list and the family's settings. A family without a settings row gets a 5-second duration, autoplay enabled and no background song. An empty slideshow returns `photos: []`. Admins can PATCH a subset of settings and pass `null` to clear the song. Deleting the selected song also clears it. Playback and empty-state presentation belong to the frontend.
+
 ## Private media storage
 
 Photos, family portraits and album covers share the 25 MiB image limit and the same JPEG, PNG, WebP, GIF, TIFF and AVIF processing. The backend stores the first frame or page as metadata-free WebP with a thumbnail and removes the staged original. Photo clients can send independent requests for multiple photos, with at most two uploads in flight.
