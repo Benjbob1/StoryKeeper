@@ -3,31 +3,20 @@ Prototype Implementation of StoryKeeper | Web Engineering WS26
 
 See the [frontend handover guide](FRONTEND_GUIDE.md) for local integration, API examples and browser acceptance checks.
 
-## Start the backend on Windows
+## Start the backend on Windows or macOS
 
-Start Docker Desktop with the WSL 2 engine. Use Node.js 26 LTS (26.14.0 or a newer 26.x patch) and npm. In PowerShell, run this from the repository root to create local-only configuration. The command keeps any existing `.env` file.
+Use Node.js 26 LTS (26.14.0 or a newer 26.x patch) with its bundled npm, and Docker Desktop with Compose. Run `node -p "process.platform + ' ' + process.arch"` to check the Node installation. The default setup uses local ports 3000 for the backend and 5432 for PostgreSQL, with 5433 reserved for the optional test database.
 
-```powershell
-Set-Location backend
-if (-not (Test-Path .env)) {
-    $pg = node -p "require('node:crypto').randomBytes(24).toString('hex')"
-    $pair = node -p "require('node:crypto').randomBytes(32).toString('base64url')"
-    $demo = node -p "require('node:crypto').randomBytes(24).toString('hex')"
-    $localEnv = Get-Content -Raw .env.example
-    $localEnv = $localEnv -replace '(?m)^POSTGRES_PASSWORD=\r?$', "POSTGRES_PASSWORD=$pg" `
-        -replace '(?m)^DATABASE_URL=\r?$', "DATABASE_URL=postgresql://storykeeper:$pg@127.0.0.1:5432/storykeeper" `
-        -replace '(?m)^TEST_DATABASE_URL=\r?$', "TEST_DATABASE_URL=postgresql://storykeeper:$pg@127.0.0.1:5433/storykeeper_test" `
-        -replace '(?m)^PAIRING_SECRET=\r?$', "PAIRING_SECRET=$pair" `
-        -replace '(?m)^DEMO_ADMIN_PASSWORD=\r?$', "DEMO_ADMIN_PASSWORD=$demo"
-    Set-Content -Encoding ascii .env $localEnv
-}
-```
+- **Windows:** Start Docker Desktop with the WSL 2 engine and use PowerShell.
+- **macOS:** Start Docker Desktop for your Mac’s architecture and use Terminal. Use native `arm64` Node on Apple Silicon and `x64` Node on Intel. The pinned Argon2 package ships an Apple Silicon prebuild. On Intel it builds from source during `npm ci`, so install Python 3 and the Xcode Command Line Tools (`xcode-select --install`) first. [Docker Desktop for Mac](https://docs.docker.com/desktop/setup/install/mac-install/) · [node-gyp prerequisites](https://github.com/nodejs/node-gyp#on-macos)
 
-Keep `.env` local. `APP_ORIGIN` is the exact browser origin, without a trailing slash. `PAIRING_SECRET` uses base64url and must decode to at least 32 bytes. Compose expects a URL-safe local PostgreSQL password, such as the generated hex value.
+Run these commands from the repository root in either shell:
 
-```powershell
+```text
+cd backend
+node scripts/setup-local.mjs
 docker compose --env-file .env up -d --wait db
-npm ci
+npm ci --include=optional
 npm run db:validate
 npm run db:generate
 npm run db:migrate:deploy
@@ -35,9 +24,17 @@ npm run db:seed
 npm run dev
 ```
 
+The setup script creates `backend/.env` from the checked-in template with random local PostgreSQL, pairing and fictional admin credentials. It leaves an existing file untouched. Keep it private and use a local shell without deployment environment variables. `APP_ORIGIN` defaults to `http://localhost:3000`. Set it to the exact Vite browser origin (usually `http://localhost:5173`) before starting the backend for frontend work. [Vite proxy setup](FRONTEND_GUIDE.md#2-local-development)
+
 The seed creates a fictional demo family, demo admin, two categories, and default slideshow settings. New demo admin passwords require at least 15 characters. Rerunning the seed with the same email preserves the existing password and settings. The PostgreSQL development data lives in a named volume, and the host media directory is `backend/media-data/`.
 
-From a second terminal, run `curl.exe -i http://localhost:3000/api/health` or send the request in [backend/backend.http](backend/backend.http) using IntelliJ IDEA. A ready database returns HTTP 200 with `{"data":{"status":"ok"}}`. An unavailable database returns HTTP 503 with a JSON error.
+Open [local API health](http://localhost:3000/api/health) in a browser or run the health request in [backend/backend.http](backend/backend.http). A ready database returns HTTP 200 with `{"data":{"status":"ok"}}`. An unavailable database returns HTTP 503 with a JSON error.
+
+### macOS dependency notes
+
+- Compose runs PostgreSQL 17 in Docker with native Linux images for ARM64 and x64. The npm scripts run on the host and use the same Prisma validate, generate, migrate and seed commands on both platforms. Prisma selects its platform tooling during install and CLI use. [PostgreSQL image metadata](https://github.com/docker-library/official-images/blob/master/library/postgres) · [Prisma system requirements](https://www.prisma.io/docs/orm/v7/reference/system-requirements)
+- The lockfile includes both Darwin architectures for Sharp and its libvips packages, esbuild, TypeScript, Rolldown and Lightning CSS. Install locally with optional dependencies enabled each time you switch platforms or Node architecture. Argon2’s prebuilds are inside its npm package, and the MP3 decoder uses WebAssembly, so neither needs a separate Darwin optional package entry. [Sharp installation](https://sharp.pixelplumbing.com/install/) · [MP3 decoder](https://github.com/eshaz/wasm-audio-decoders/tree/main/src/mpg123-decoder)
+- Local startup, seeding and the setup-script regression test were verified on Windows x64. The macOS instructions are based on package and platform inspection. Native execution on Apple Silicon and Intel remains to be verified.
 
 ### Try authentication in IntelliJ IDEA
 
@@ -60,8 +57,8 @@ In the same-origin frontend, a `401` from a protected request means the session 
 
 Generate a fictional image from `backend`. The requests load it from the ignored `uploads/` directory.
 
-```powershell
-New-Item -ItemType Directory -Force uploads | Out-Null
+```text
+node -e "require('node:fs').mkdirSync('uploads', { recursive: true })"
 node --input-type=module -e "import sharp from 'sharp'; await sharp({create:{width:840,height:420,channels:3,background:'#49786e'}}).png().toFile('uploads/t03-fixture.png')"
 ```
 
@@ -73,14 +70,14 @@ To check persistence with the Docker backend, restart the local `app` service af
 
 From `backend`, optionally seed four fictional family members with generated portraits into the local demo family. Rerunning the seed preserves existing member records and portraits.
 
-```powershell
+```text
 npm run db:seed -- -- --family-portraits
 ```
 
 Generate the ignored IntelliJ fixtures from `backend`. The MP3 encodes about one second of silence.
 
-```powershell
-New-Item -ItemType Directory -Force uploads | Out-Null
+```text
+node -e "require('node:fs').mkdirSync('uploads', { recursive: true })"
 node --input-type=module -e "import sharp from 'sharp'; await sharp({create:{width:840,height:420,channels:3,background:'#49786e'}}).png().toFile('uploads/t03-fixture.png'); await sharp({create:{width:450,height:630,channels:3,background:'#8a5264'}}).png().toFile('uploads/t04-replacement.png')"
 node --input-type=module -e "import {writeFileSync} from 'node:fs'; const frame=Buffer.alloc(417); Buffer.from([255,251,144,192]).copy(frame); writeFileSync('uploads/t04-fixture.mp3',Buffer.concat(Array(45).fill(frame)))"
 ```
@@ -101,7 +98,9 @@ In the same browser profile, open `/api/family`, then open a `thumbnailUrl` from
 
 ### Try the slideshow locally
 
-Use the seeded fictional local family while no other client is editing its slideshow settings. From `backend`, with the local backend running:
+The T03, T04 and T05 `backend/scripts/smoke-t*.ps1` scripts are optional PowerShell developer tools. T04 also uses Windows `System.Drawing`. On macOS, use the IntelliJ HTTP examples or the browser checks in the frontend guide.
+
+For the optional T05 smoke script on Windows, use the seeded fictional local family while no other client is editing its slideshow settings. From `backend`, with the local backend running:
 
 ```powershell
 powershell -NoProfile -File .\scripts\smoke-t05.ps1 -BaseUrl http://localhost:3000 -AdminEmail admin@storykeeper.example
@@ -144,6 +143,17 @@ npm run build
 npm audit
 ```
 
+On macOS, use the following from `backend`. The subshell scopes the test database URL to the migration command.
+
+```sh
+docker compose --env-file .env --profile test up -d --wait test-db
+(export DATABASE_URL="$(node --env-file=.env -p 'process.env.TEST_DATABASE_URL')"; npm run db:migrate:deploy) &&
+  npm test &&
+  npm run typecheck &&
+  npm run build
+npm audit
+```
+
 `npm start` starts the compiled backend from `dist/`. Stop `npm run dev` first if both use port 3000.
 
 The 50 MiB MP3 test uses a large ID3 tag and a few short frames. It verifies the upload and byte-range boundary. The media race tests hold staged replacement files while deletion runs, and the slideshow assignment test confirms database lock contention against deletion. The simultaneous first-settings-write test checks the result of parallel requests. Long-audio decode performance and the full set of possible race schedules are outside these tests.
@@ -152,12 +162,13 @@ The 50 MiB MP3 test uses a large ID3 tag and a few short frames. It verifies the
 
 Stop the host backend before using the same port for Docker. From `backend`, run the same backend image used for local Docker verification with a named volume for `/data/media`.
 
-```powershell
+```text
 docker compose --env-file .env --profile app build app
 docker compose --env-file .env --profile app run --rm app npm run db:migrate:deploy
 docker compose --env-file .env --profile app up -d app
-curl.exe -i http://localhost:3000/api/health
 ```
+
+Open [local API health](http://localhost:3000/api/health) to check startup.
 
 The image build generates Prisma Client and compiles TypeScript without `DATABASE_URL`. The app container starts as the non-root `node` user. To stop the local services and keep the named volumes, run `docker compose --env-file .env --profile app --profile test stop`.
 

@@ -57,8 +57,8 @@ Photos order memoryDate ascending with nulls last, createdAt ascending, id ascen
 The T05 slideshow router uses the shared session, Origin and private cache middleware. Both roles can read settings and slideshow data. Admin PATCH upserts only the supplied fields for the authenticated family. When assigning music, the transaction locks the family-scoped song until the upsert commits. Later deletion clears the setting through the existing foreign key.
 
 ## Deployment and quality
-### Local development (Windows / IntelliJ)
-Use Docker Compose with PostgreSQL 17 and a named database volume, binding the development DB port to 127.0.0.1 only if the backend runs on the host. Run the backend using npm on Windows or its Docker image; use a gitignored local MEDIA_ROOT on host or a named media volume when containerized. Keep test DB/temporary storage distinct. Provide tested PowerShell-friendly startup instructions, .env.example and a minimal backend.http health request; add auth/media examples when implemented. No real credentials in HTTP request files.
+### Local development (Windows and macOS)
+Use Docker Compose with PostgreSQL 17 and a named database volume, binding the development DB port to 127.0.0.1 for host development. Use the README’s shared Node.js setup to create local configuration. Run the backend using npm on the host or its Docker image. Use a gitignored local MEDIA_ROOT on the host or a named media volume in Docker. Keep the test database and temporary media storage separate. The IntelliJ HTTP examples cover health, authentication and media using fictional data. Keep credentials out of HTTP request files.
 
 ### Railway (primary deployment)
 The T01D project has PostgreSQL 18 provisioned. Use it with the existing Prisma 7 schema and migrations. Keep the local Compose database on PostgreSQL 17. See the [Railway runbook](backend/RAILWAY.md) for this project's service settings and checks.
