@@ -10,11 +10,13 @@ StoryKeeper helps people living with dementia revisit familiar photos, people an
 
 ## 2. Local development
 
-Start Docker Desktop and use the repository’s Node 26 version requirement (26.14.0 or a newer 26.x patch). Follow the [README’s Windows setup](README.md#start-the-backend-on-windows) to create a private `backend/.env` from `backend/.env.example`. It generates local PostgreSQL, pairing and fictional admin secrets. Set `APP_ORIGIN=http://localhost:5173` in that file for the proxy below. From `backend/`, run:
+Start Docker Desktop and use Node 26.14.0 or a newer 26.x patch. On Windows, use PowerShell and Docker Desktop’s WSL 2 engine. On macOS, use Terminal and install native Node and Docker Desktop for Apple Silicon (`arm64`) or Intel (`x64`). On Intel, install Python 3 and Xcode Command Line Tools for the pinned Argon2 source build. [Prerequisites and dependency notes](README.md#start-the-backend-on-windows-or-macos)
 
-```powershell
+From the repository root, run `cd backend` and `node scripts/setup-local.mjs`. The script creates a private `backend/.env` with local PostgreSQL, pairing and fictional admin credentials. It preserves any existing file. Set `APP_ORIGIN=http://localhost:5173` in that file for the proxy below. Then run the same commands in either shell:
+
+```text
 docker compose --env-file .env up -d --wait db
-npm ci
+npm ci --include=optional
 npm run db:validate
 npm run db:generate
 npm run db:migrate:deploy
@@ -23,6 +25,8 @@ npm run dev
 ```
 
 The seed creates a fictional family, admin, two categories, default slideshow settings and, with the flag above, four fictional members with generated portraits. `npm run db:seed` runs the base seed alone. Reseeding with the same admin email preserves the password and existing settings. New demo passwords require at least 15 characters. Add fictional photos and an audible MP3 through the API or UI. The README includes generated media fixtures. Database data persists in the local Compose volume and host-run media in `backend/media-data/`.
+
+The `.ps1` smoke scripts are optional PowerShell tools. Frontend developers on either OS can use the IntelliJ HTTP examples or the browser checklist below. The local setup was verified on Windows x64, with macOS dependency support reviewed from package metadata and upstream documentation.
 
 Check `http://localhost:3000/api/health` for `200` with `{"data":{"status":"ok"}}`. Add this server configuration to the frontend’s Vite config and keep its React plugin configuration. Open the UI at **http://localhost:5173** and check `/api/health` through Vite. [Vite server options](https://vite.dev/config/server-options#server-proxy)
 
