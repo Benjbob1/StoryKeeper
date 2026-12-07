@@ -1,6 +1,8 @@
 # StoryKeeper
 Prototype Implementation of StoryKeeper | Web Engineering WS26
 
+See the [frontend handover guide](FRONTEND_GUIDE.md) for local integration, API examples and browser acceptance checks.
+
 ## Start the backend on Windows
 
 Start Docker Desktop with the WSL 2 engine. Use Node.js 26 LTS (26.14.0 or a newer 26.x patch) and npm. In PowerShell, run this from the repository root to create local-only configuration. The command keeps any existing `.env` file.
