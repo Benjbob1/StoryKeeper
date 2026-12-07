@@ -1,0 +1,12 @@
+.env
+.env.*
+.npm
+node_modules
+dist
+src/generated
+media-data
+uploads
+postgres-data
+backups
+coverage
+*.log

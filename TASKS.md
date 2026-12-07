@@ -2,7 +2,7 @@
 Dates are planning targets, not estimates or guarantees. Complete acceptance criteria before marking done. Work in order; share openapi.yaml immediately with frontend and agree on its route/field names, pairing UI and multipart strategy. Run tests after every task.
 
 ## 7 December — T01 Foundation (P0)
-- [ ] Inspect existing repo; scaffold only backend. Node 26 LTS (test compatibility; approved Node 24 fallback only), Express/TS, Prisma 7 adapter, config, Docker Compose DB + persistent media volume, scripts dev/build/start/typecheck/test/db:seed/db:migrate:deploy, `.env.example`, gitignore, health route, central JSON errors. Initial migration + SQL checks in ARCHITECTURE. Seed demo account from env, settings and second test family via fixtures. No destructive changes to existing frontend.
+- [x] Inspect existing repo; scaffold only backend. Node 26 LTS (test compatibility; approved Node 24 fallback only), Express/TS, Prisma 7 adapter, config, Docker Compose DB + persistent media volume, scripts dev/build/start/typecheck/test/db:seed/db:migrate:deploy, `.env.example`, gitignore, health route, central JSON errors. Initial migration + SQL checks in ARCHITECTURE. Seed demo account from env, settings and second test family via fixtures. No destructive changes to existing frontend.
 - Acceptance: clean install, DB starts, Prisma validate/generate/migrate succeeds, seed repeatable, health responds 200/503, typecheck/build passes. README startup commands actually tested. Smoke-test native dependencies on chosen Node major. Confirm Docker image builds and starts without frontend, no production DB access at build time. No deployment until user authorizes it.
 
 ## 7 December — T01D Early Railway deployment (P0)
