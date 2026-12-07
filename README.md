@@ -71,4 +71,8 @@ docker compose --env-file .env --profile app up -d app
 curl.exe -i http://localhost:3000/api/health
 ```
 
-The image build generates Prisma Client and compiles TypeScript with networking disabled for those steps. The app container starts as the non-root `node` user. To stop the local services and keep the named volumes, run `docker compose --env-file .env --profile app --profile test stop`.
+The image build generates Prisma Client and compiles TypeScript without `DATABASE_URL`. The app container starts as the non-root `node` user. To stop the local services and keep the named volumes, run `docker compose --env-file .env --profile app --profile test stop`.
+
+## Railway backend deployment
+
+Use the [Railway runbook](backend/RAILWAY.md) for the service settings, one-time demo seed, and live acceptance checks.

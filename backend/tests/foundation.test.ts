@@ -88,6 +88,17 @@ describe("foundation HTTP", () => {
     await request(app).post("/api/health").set("Origin", "null").expect(403);
     await request(app).post("/api/health").set("Origin", origin).expect(404);
   });
+
+  it("accepts Railway-style health probes without trusting forwarded headers", async () => {
+    const publicOrigin = "https://storykeeper.example";
+    const productionApp = createApp(database, publicOrigin);
+    expect(productionApp.get("trust proxy")).toBe(false);
+    await request(productionApp).get("/api/health").set("Host", "healthcheck.railway.app")
+      .expect(200, { data: { status: "ok" } });
+    await request(productionApp).post("/api/health").set("Origin", "https://foreign.example")
+      .set("X-Forwarded-Proto", "https").set("X-Forwarded-Host", "storykeeper.example").expect(403);
+    await request(productionApp).post("/api/health").set("Origin", publicOrigin).expect(404);
+  });
 });
 
 describe("seed and migration", () => {
@@ -163,4 +174,15 @@ it("validates exact origins and rejects short pairing secrets without exposing t
   expect(readConfig(valid).PORT).toBe(3000);
   expect(() => readConfig({ ...valid, APP_ORIGIN: `${origin}/` })).toThrow("(APP_ORIGIN)");
   expect(() => readConfig({ ...valid, PAIRING_SECRET: "dGVzdA" })).toThrow("(PAIRING_SECRET)");
+});
+
+it("accepts production settings and the injected port without local database variables", () => {
+  expect(readConfig({
+    DATABASE_URL: "postgresql://storykeeper@postgres.railway.internal:5432/railway",
+    NODE_ENV: "production",
+    APP_ORIGIN: "https://storykeeper.example",
+    PORT: "8080",
+    MEDIA_ROOT: "/data/media",
+    PAIRING_SECRET: randomBytes(32).toString("base64url"),
+  })).toMatchObject({ NODE_ENV: "production", PORT: 8080, MEDIA_ROOT: "/data/media" });
 });
