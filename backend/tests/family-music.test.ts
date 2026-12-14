@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { mkdtemp, readdir, rm, stat, unlink, utimes, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, realpath, rm, stat, unlink, utimes, writeFile } from "node:fs/promises";
 import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -53,7 +53,7 @@ id3v1.write("TAG");
 const audio = Buffer.concat([id3v2, ...Array<Buffer>(45).fill(frame), id3v1]);
 
 beforeAll(async () => {
-  temp = await mkdtemp(join(tmpdir(), "storykeeper-t04-"));
+  temp = await realpath(await mkdtemp(join(tmpdir(), "storykeeper-t04-")));
   storage = new LocalStorage(join(temp, "media"));
   await storage.initialize();
   app = createApp(database, { APP_ORIGIN: origin, MEDIA_ROOT: storage.root,

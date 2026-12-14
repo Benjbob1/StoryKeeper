@@ -1,0 +1,38 @@
+"use client";
+
+import Link from "next/link";
+import { useState, type ReactNode } from "react";
+import { Icon } from "./Logo";
+
+/** Heading block every admin page starts with (prototype: eyebrow, title, intro, Preview as viewer). */
+export function PageHead({ title, text, children }: { title: string; text: string; children?: ReactNode }) {
+  return (
+    <div className="page-head">
+      <div>
+        <p className="eyebrow">Your family space</p>
+        <h1>{title}</h1>
+        <p className="muted">{text}</p>
+      </div>
+      <div className="row">
+        <Link href="/tablet" className="btn"><Icon name="preview" size={16} /> Preview as viewer</Link>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** Two-step destructive button: the first press asks, the second acts. */
+export function ConfirmButton({ label, confirmLabel, busy, onConfirm }: { label: string; confirmLabel: string; busy: boolean; onConfirm: () => unknown }) {
+  const [asking, setAsking] = useState(false);
+  if (!asking) return <button type="button" className="btn btn-danger" onClick={() => setAsking(true)}>{label}</button>;
+  return (
+    <span className="row">
+      <button type="button" className="btn btn-danger" disabled={busy} onClick={() => void onConfirm()}>{confirmLabel}</button>
+      <button type="button" className="btn" onClick={() => setAsking(false)}>Cancel</button>
+    </span>
+  );
+}
+
+export function ErrorAlert({ error }: { error: string }) {
+  return error ? <p className="alert" role="alert">{error}</p> : null;
+}

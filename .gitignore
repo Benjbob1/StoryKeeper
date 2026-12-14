@@ -186,3 +186,6 @@ build/
 # Railway SSH keys
 /railway
 /railway.pub
+
+# Next.js static export copied in for a local combined run
+/backend/public/

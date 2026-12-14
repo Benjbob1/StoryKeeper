@@ -17,11 +17,21 @@ export function createApp(
   database: PrismaClient,
   config: Pick<ReturnType<typeof readConfig>, "APP_ORIGIN" | "PAIRING_SECRET" | "MEDIA_ROOT">,
   storage = new LocalStorage(config.MEDIA_ROOT),
+  frontendDir?: string,
 ) {
   const app = express();
   app.disable("x-powered-by");
   app.set("trust proxy", false);
-  app.use(helmet());
+  app.use(helmet({
+    contentSecurityPolicy: {
+      directives: {
+        // shortcut: the Next.js static export bootstraps with inline scripts and has no per-request nonce; switch to hashes if the export starts emitting them.
+        "script-src": ["'self'", "'unsafe-inline'"],
+        // blob: shows a chosen portrait before upload.
+        "img-src": ["'self'", "data:", "blob:"],
+      },
+    },
+  }));
 
   app.use("/api", (request, _response, next) => {
     const safe = ["GET", "HEAD", "OPTIONS"].includes(request.method);
@@ -58,6 +68,17 @@ export function createApp(
     }
     response.json({ data: { status: "ok" } });
   });
+
+  if (frontendDir) {
+    // The static export after the API: /api paths never reach it, so unknown API routes still get JSON 404s.
+    const isApi = (path: string) => path === "/api" || path.startsWith("/api/");
+    const serve = express.static(frontendDir, { index: "index.html", redirect: true });
+    app.use((request, response, next) => (isApi(request.path) ? next() : serve(request, response, next)));
+    app.use((request, response, next) => {
+      if (isApi(request.path) || !["GET", "HEAD"].includes(request.method)) return next();
+      response.status(404).sendFile("404.html", { root: frontendDir }, (error) => error && next());
+    });
+  }
 
   app.use(() => {
     throw new HttpError(404, "NOT_FOUND", "Route not found.");

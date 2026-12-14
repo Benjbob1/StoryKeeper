@@ -34,7 +34,7 @@ services:
 
   app:
     profiles: [app]
-    build: ./backend
+    build: .
     init: true
     depends_on:
       db:

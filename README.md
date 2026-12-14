@@ -24,7 +24,7 @@ npm run db:seed
 npm run dev
 ```
 
-The setup script creates `backend/.env` from the checked-in template with random local PostgreSQL, pairing and fictional admin credentials. It leaves an existing file untouched. Keep it private and use a local shell without deployment environment variables. `APP_ORIGIN` defaults to `http://localhost:3000`. Set it to the exact Vite browser origin (usually `http://localhost:5173`) before starting the backend for frontend work. [Vite proxy setup](FRONTEND_GUIDE.md#2-local-development)
+The setup script creates `backend/.env` from the checked-in template with random local PostgreSQL, pairing and fictional admin credentials. It leaves an existing file untouched. Keep it private and use a local shell without deployment environment variables. `APP_ORIGIN` defaults to `http://localhost:3000`. Set it to the exact frontend dev origin (`http://localhost:5173`, the Next.js dev server) before starting the backend for frontend work. [Frontend dev setup](FRONTEND_GUIDE.md#2-local-development)
 
 The seed creates a fictional demo family, demo admin, two categories, and default slideshow settings. New demo admin passwords require at least 15 characters. Rerunning the seed with the same email preserves the existing password and settings. The PostgreSQL development data lives in a named volume, and the host media directory is `backend/media-data/`.
 
@@ -34,7 +34,7 @@ Open [local API health](http://localhost:3000/api/health) in a browser or run th
 
 - Compose runs PostgreSQL 17 in Docker with native Linux images for ARM64 and x64. The npm scripts run on the host and use the same Prisma validate, generate, migrate and seed commands on both platforms. Prisma selects its platform tooling during install and CLI use. [PostgreSQL image metadata](https://github.com/docker-library/official-images/blob/master/library/postgres) · [Prisma system requirements](https://www.prisma.io/docs/orm/v7/reference/system-requirements)
 - The lockfile includes both Darwin architectures for Sharp and its libvips packages, esbuild, TypeScript, Rolldown and Lightning CSS. Install locally with optional dependencies enabled each time you switch platforms or Node architecture. Argon2’s prebuilds are inside its npm package, and the MP3 decoder uses WebAssembly, so neither needs a separate Darwin optional package entry. [Sharp installation](https://sharp.pixelplumbing.com/install/) · [MP3 decoder](https://github.com/eshaz/wasm-audio-decoders/tree/main/src/mpg123-decoder)
-- Local startup, seeding and the setup-script regression test were verified on Windows x64. The macOS instructions are based on package and platform inspection. Native execution on Apple Silicon and Intel remains to be verified.
+- Local startup, seeding and the setup-script regression test were verified on Windows x64. Startup, seeding, the full test suite and the Docker build were also run on macOS (Apple Silicon). Intel Macs remain unverified.
 
 ### Try authentication in IntelliJ IDEA
 
@@ -122,6 +122,25 @@ Two uploads can stage and process files at a time. At most four more can wait, e
 
 Media cleanup is available when a crash or filesystem error leaves unreferenced files. Stop all app processes using the database and volume before running it. From `backend`, point the compiled CLI at the matching database and media root using the local environment, then run `node dist/storage/cleanup.js` to count candidates older than 24 hours. An authorized operator can repeat it with `--apply`. The command reports counts only and checks references before considering a file eligible.
 
+## Start the frontend
+
+The frontend lives in `frontend/` (Next.js, static export). In `backend/.env`, set `APP_ORIGIN=http://localhost:5173` and restart the backend. Then, from the repository root with Node 26:
+
+```text
+cd frontend
+npm ci
+npm run dev
+```
+
+Open http://localhost:5173. The dev server forwards `/api` to the backend on port 3000 (set `BACKEND_URL` to use another port).
+
+- **Admin:** sign in with the fictional seed credentials from `backend/.env`. The sidebar has Dashboard, Photos, Family members, Music, Slideshow, Tablets and Preview as viewer.
+- **Tablet:** in admin → Tablets, choose **Create pairing code**. On the tablet, choose **Set up this tablet** and enter the 8-digit code. A code works once, for 10 minutes, and the tablet then stays signed in until it is disconnected.
+- **One role per browser:** the session cookie is shared by all tabs of a browser profile, so signing in as admin replaces a tablet session and pairing replaces an admin session. To try both on one computer, use a private window or a second browser for the tablet, or use **Preview as viewer** from admin.
+- Memory training needs at least four family members with different names. `npm run db:seed -- -- --family-portraits` in `backend` adds four fictional ones.
+
+Frontend checks, from `frontend`: `npm run typecheck`, `npm run lint`, `npm test` and `npm run build` (writes the static export to `frontend/out/`).
+
 ## Run the checks
 
 From `backend`, once dependencies and the Prisma client are installed, start the separate test database and migrate it before running tests. Its data is temporary and is cleared when that container stops.
@@ -158,9 +177,9 @@ npm audit
 
 The 50 MiB MP3 test uses a large ID3 tag and a few short frames. It verifies the upload and byte-range boundary. The media race tests hold staged replacement files while deletion runs, and the slideshow assignment test confirms database lock contention against deletion. The simultaneous first-settings-write test checks the result of parallel requests. Long-audio decode performance and the full set of possible race schedules are outside these tests.
 
-## Run the backend in Docker
+## Run the full app in Docker (local demo fallback)
 
-Stop the host backend before using the same port for Docker. From `backend`, run the same backend image used for local Docker verification with a named volume for `/data/media`.
+Stop the host backend before using the same port for Docker. The `app` service builds the root `Dockerfile`, which bundles the Next.js static export with the backend, so one container serves the pages and `/api` on http://localhost:3000. Use `APP_ORIGIN=http://localhost:3000` (the default) for this setup. From `backend`, run the image with a named volume for `/data/media`. The volume is separate from the host `backend/media-data/`, so media uploaded through the host backend does not appear here.
 
 ```text
 docker compose --env-file .env --profile app build app
@@ -168,7 +187,7 @@ docker compose --env-file .env --profile app run --rm app npm run db:migrate:dep
 docker compose --env-file .env --profile app up -d app
 ```
 
-Open [local API health](http://localhost:3000/api/health) to check startup.
+Open [local API health](http://localhost:3000/api/health) to check startup, then http://localhost:3000 for the app. Without a frontend export in `backend/public`, the server is API-only, as with `npm run dev`. `backend/Dockerfile` still builds the API-only image.
 
 The image build generates Prisma Client and compiles TypeScript without `DATABASE_URL`. The app container starts as the non-root `node` user. To stop the local services and keep the named volumes, run `docker compose --env-file .env --profile app --profile test stop`.
 

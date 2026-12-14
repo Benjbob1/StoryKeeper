@@ -4,7 +4,7 @@
 
 StoryKeeper helps people living with dementia revisit familiar photos, people and music. The **tablet** is a simplified, read-only experience for browsing photos, My Family, music, slideshows and memory training. A relative or caregiver uses the **admin** interface to manage private content, configure slideshows, and pair or revoke tablets. Admin preview uses the same content reads as the tablet. Each session belongs to one family workspace. Demo with one fictional family, one admin and one tablet.
 
-- Use **React + TypeScript with Vite**. The project plans to serve a React build in production and use Vite’s proxy during development. Follow the team’s frontend layout once established. This checkout contains the backend and its contract.
+- The frontend in `frontend/` uses **Next.js (App Router) with strict TypeScript**, built as a static export (`output: "export"`). Every page is a client-rendered screen that loads data in the browser through relative `/api` URLs. There are no Next.js route handlers, server actions, middleware or server-side data fetching, because production has no Next.js server. Express serves the exported files on the same origin. During development the Next.js dev server rewrites `/api` to the backend. Frontend tasks F01–F05 are in [TASKS.md](TASKS.md).
 - `backend/src/modules/` contains Express routes and services. `backend/src/storage/` handles private media. `backend/prisma/` contains the PostgreSQL schema, migrations and demo seed. `backend/tests/` contains Vitest/Supertest tests. The backend uses Node.js 26 LTS, strict TypeScript, Express 5, PostgreSQL, Prisma 7, Zod, Multer, Sharp, Argon2id and Helmet. Local PostgreSQL runs under [Docker Compose](compose.yaml).
 - Read [PROJECT.md](PROJECT.md) for scope, [ARCHITECTURE.md](ARCHITECTURE.md) for behavior, [AGENTS.md](AGENTS.md) for repository rules and [TASKS.md](TASKS.md) for acceptance gates. [openapi.yaml](openapi.yaml) is the authoritative HTTP contract. Use [backend.http](backend/backend.http) for IntelliJ request examples.
 
@@ -28,26 +28,23 @@ The seed creates a fictional family, admin, two categories, default slideshow se
 
 The `.ps1` smoke scripts are optional PowerShell tools. Frontend developers on either OS can use the IntelliJ HTTP examples or the browser checklist below. The local setup was verified on Windows x64, with macOS dependency support reviewed from package metadata and upstream documentation.
 
-Check `http://localhost:3000/api/health` for `200` with `{"data":{"status":"ok"}}`. Add this server configuration to the frontend’s Vite config and keep its React plugin configuration. Open the UI at **http://localhost:5173** and check `/api/health` through Vite. [Vite server options](https://vite.dev/config/server-options#server-proxy)
+Check `http://localhost:3000/api/health` for `200` with `{"data":{"status":"ok"}}`. Then start the frontend from the repository root with `cd frontend`, `npm ci` and `npm run dev`. The Next.js dev server listens on **http://localhost:5173** and rewrites `/api/*` to the backend (`BACKEND_URL`, default `http://localhost:3000`). Check `/api/health` through it. The rewrite exists only in `next dev` because `frontend/next.config.ts` builds a static export for production, and static exports do not support rewrites. [Next.js rewrites](https://nextjs.org/docs/app/api-reference/config/next-config-js/rewrites)
 
-```ts
-import { defineConfig } from "vite";
+The browser sends relative `/api` requests to the Next.js dev server. The rewrite forwards the path and the browser’s `Origin` header unchanged. For writes, Express compares that header to `APP_ORIGIN=http://localhost:5173` even though Next.js connects upstream on port 3000. The backend’s `Set-Cookie` passes through the rewrite, and the browser sends the host-only cookie on subsequent same-origin `/api` requests. Keep the browser hostname consistent. Switching from `localhost` to `127.0.0.1` changes the Origin and cookie host. If you change the browser scheme, hostname or port, update `APP_ORIGIN` to match exactly and restart the backend.
 
-export default defineConfig({
-  server: {
-    host: "localhost",
-    port: 5173,
-    strictPort: true,
-    proxy: { "/api": "http://localhost:3000" },
-  },
-});
-```
-
-The browser sends relative `/api` requests to Vite. The proxy forwards the path and the browser’s `Origin` header unchanged. For writes, Express compares that header to `APP_ORIGIN=http://localhost:5173` even though Vite connects upstream on port 3000. The backend’s `Set-Cookie` passes through Vite, and the browser sends the host-only cookie on subsequent same-origin `/api` requests. Keep the browser hostname consistent. Switching from `localhost` to `127.0.0.1` changes the Origin and cookie host. If you change the browser scheme, hostname or port, update `APP_ORIGIN` to match exactly and restart the backend.
-
-For a browser check, use a fictional local account. Through Vite, sign in, check `GET /api/auth/me` returns `200`, send a bodyless logout and expect `204`, then confirm `/api/auth/me` returns `401`. Check the status codes and cookie attributes without copying its value. Health alone checks routing and database readiness. The IntelliJ examples default to `http://localhost:3000`. Set their `@origin` to `http://localhost:5173` when testing through the proxy, or configure the backend’s `APP_ORIGIN` to match the direct URL for standalone write checks.
+For a browser check, use a fictional local account. Through the Next.js dev server, sign in, check `GET /api/auth/me` returns `200`, send a bodyless logout and expect `204`, then confirm `/api/auth/me` returns `401`. Check the status codes and cookie attributes without copying its value. Health alone checks routing and database readiness. The IntelliJ examples default to `http://localhost:3000`. Set their `@origin` to `http://localhost:5173` when testing through the proxy, or configure the backend’s `APP_ORIGIN` to match the direct URL for standalone write checks.
 
 Local development uses your own database, media and demo account. Railway is a shared HTTPS deployment with separate persistent data and configuration. Use local data for routine development, and coordinate before running any write checks on Railway.
+
+### Frontend layout
+
+- `app/page.tsx`: start page with admin sign-in and "Set up this tablet" pairing. Signed-in visitors are sent to `/admin` or `/tablet` by role.
+- `app/tablet/`: the viewer screens (home, photos, family, music, slideshow, memory training). Admins can open them as a preview.
+- `app/admin/`: dashboard, photos (multi-upload, edit, categories), family, music, slideshow settings and tablets (pairing codes, disconnect).
+- `lib/api.ts`: typed client for `{ data }`/`{ error }` responses, the coalesced logout on a protected `401` and plain-language error messages. `lib/session.tsx`: session state and role guards. `lib/useApi.ts`: data loading with reload, and the admin action helper. `lib/queue.ts`: upload queue with at most two uploads in flight. Unit tests sit next to the code (`*.test.ts`) and run with `npm test`.
+- Replaced portraits and covers keep the same media URL, so pages add the record's `updatedAt` as a query string to refresh the browser's image cache.
+
+A browser profile holds one session cookie, so it is either the admin or a tablet. Use a private window or a second browser for the tablet when testing both on one computer. Pairing codes are single-use.
 
 ## 3. API integration
 
@@ -172,13 +169,13 @@ The frontend team must also review the original stakeholder interview findings a
 
 The documented Railway backend URL is **https://storykeeper-production-0ed02e73.up.railway.app**. Refer to the [Railway runbook](backend/RAILWAY.md) for the existing backend service, private PostgreSQL and persistent media volume. Use a same-origin frontend for shared browser integration.
 
-T06 plans a root-context multi-stage build that bundles the React distribution with Express on the existing HTTPS origin. Serve the built assets and SPA fallback after API routes, preserving API error responses, the public domain and both persistent volumes. The frontend continues to use relative `/api` URLs. The combined build and deployment are part of T06.
+The root `Dockerfile` is a multi-stage build that bundles the Next.js static export (`frontend/out/`, copied to `/app/public`) with Express. Express serves the exported files after the API routes. Each route is a `<route>/index.html` file because the export uses `trailingSlash: true`, so `/admin` redirects to `/admin/`. Unknown pages get the export's `404.html`, and `/api` paths keep their JSON errors. The Content Security Policy allows inline scripts because the static export bootstraps with them. The frontend continues to use relative `/api` URLs. Deploying the combined image to Railway (switching the source root to the repository root) is part of T06 and is described in [backend/RAILWAY.md](backend/RAILWAY.md#combined-frontend-and-backend-build).
 
 A frontend on an unrelated origin cannot use the existing authentication API directly. Its Origin fails the backend’s exact match for unsafe requests, the backend supplies no cross-origin credentialed CORS configuration, and the host-only `SameSite=Lax` session cookie is restricted in cross-site requests. Adding `credentials: "include"` alone cannot solve those constraints. Keep Origin validation and cookie security in place.
 
 ## 9. Frontend acceptance checklist
 
-Use fictional fixtures and real browsers. Start locally with the Vite proxy, then repeat against the same-origin HTTPS build when it is available.
+Use fictional fixtures and real browsers. Start locally with the Next.js dev server, then repeat against the same-origin HTTPS build when it is available.
 
 - [ ] In separate profiles, sign in as admin and pair the tablet. Verify `GET /api/auth/me` and reload both views. Confirm code reuse fails. Check admin preview and tablet read-only access.
 - [ ] Revoke the tablet from admin. Verify that a new protected tablet request returns `401`, private content and playback clear, and one bodyless logout returns `401` while clearing the cookie. Pair again with a current code. Verify admin logout returns `204`.
@@ -191,4 +188,4 @@ Use fictional fixtures and real browsers. Start locally with the Vite proxy, the
 
 ## 10. Initial prompt for frontend coding agents
 
-> Read AGENTS.md, FRONTEND_GUIDE.md, PROJECT.md, ARCHITECTURE.md, TASKS.md, README.md, openapi.yaml, backend/prisma/schema.prisma, backend/RAILWAY.md and backend/backend.http. Review the original stakeholder interview findings and exercise documents with the team. Inspect the existing frontend layout and verify relevant behavior in backend/src. Implement only the assigned frontend task using React, TypeScript and the existing Vite setup or the documented local proxy. Use openapi.yaml as the HTTP contract. Use relative /api URLs and browser-managed HttpOnly cookies. Preserve Origin and authorization controls, the simplified accessible tablet view, and clear empty and error states. Reuse server behavior for family scoping, ordering, settings and media validation. Implement memory training and slideshow playback in the frontend. Do not invent endpoints or fields, change backend application code, or add duplicate server functionality. Flag any contract conflict before changing implementation. Use fictional data and separate browser profiles. Run applicable checks, report what was verified in a real browser, and leave T06 open until all its acceptance criteria pass. Deploy only with explicit authorization.
+> Read AGENTS.md, FRONTEND_GUIDE.md, PROJECT.md, ARCHITECTURE.md, TASKS.md, README.md, openapi.yaml, backend/prisma/schema.prisma, backend/RAILWAY.md and backend/backend.http. Review the original stakeholder interview findings and exercise documents with the team. Inspect the existing frontend layout and verify relevant behavior in backend/src. Implement only the assigned frontend task using Next.js and TypeScript in `frontend/` as a static export with the documented dev rewrite. Use openapi.yaml as the HTTP contract. Use relative /api URLs and browser-managed HttpOnly cookies. Preserve Origin and authorization controls, the simplified accessible tablet view, and clear empty and error states. Reuse server behavior for family scoping, ordering, settings and media validation. Implement memory training and slideshow playback in the frontend. Do not invent endpoints or fields, change backend application code, or add duplicate server functionality. Flag any contract conflict before changing implementation. Use fictional data and separate browser profiles. Run applicable checks, report what was verified in a real browser, and leave T06 open until all its acceptance criteria pass. Deploy only with explicit authorization.

@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, readdir, rm, symlink, unlink, writeFile, link } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, realpath, rm, symlink, unlink, writeFile, link } from "node:fs/promises";
 import { request as httpRequest } from "node:http";
 import { once } from "node:events";
 import { tmpdir } from "node:os";
@@ -49,7 +49,7 @@ const source = (width = 32, height = 16) => sharp({
 });
 
 beforeAll(async () => {
-  temp = await mkdtemp(join(tmpdir(), "storykeeper-photo-test-"));
+  temp = await realpath(await mkdtemp(join(tmpdir(), "storykeeper-photo-test-")));
   storage = new LocalStorage(join(temp, "media"));
   await storage.initialize();
   app = createApp(database, config(), storage);

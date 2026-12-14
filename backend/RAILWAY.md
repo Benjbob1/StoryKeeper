@@ -42,6 +42,17 @@ Railway documents `X-Real-IP` as its client IP header. The public documentation 
 2. Verify that trusted ingress presents the expected client addresses. With a verified, normalized client-IP key, confirm that two distinct clients get independent quotas and client-supplied forwarding headers cannot change the assigned quota. Use the socket peer for traffic outside the trusted boundary.
 3. Verify that the application-wide pairing limit still applies across client addresses and that login, pairing, and logout cookies work in a browser over HTTPS. Keep proxy trust disabled if the ingress boundary cannot be established.
 
+## Combined frontend and backend build
+
+The root `Dockerfile` builds the Next.js static export and the backend into one image, so the public domain serves the app pages and `/api` from the same origin. To deploy it, change these two settings together in the same deployment and keep everything else in the tables above, including the domain, variables, pre-deploy command and both volumes:
+
+| Railway setting | Value |
+| --- | --- |
+| Source root | `/` (repository root) |
+| Builder | The root `Dockerfile`. Clear any Dockerfile path override that points to `backend/Dockerfile`. |
+
+`APP_ORIGIN` stays the public HTTPS domain. After the deploy, check `/api/health`, open the domain in a browser, sign in as the admin, pair a tablet in a separate browser profile and repeat the FRONTEND_GUIDE.md §9 checks. To roll back to the API-only service, set the source root back to `/backend`.
+
 ## Seed the demo once
 
 After the deploy and migration succeed, an authorized project member can open `railway ssh` for the deployed **backend service** in the correct environment. Run the following in that remote interactive shell. Paste the fictional demo password at the hidden prompt. It will be available to the seed process for this invocation only. [Railway SSH](https://docs.railway.com/cli/ssh)

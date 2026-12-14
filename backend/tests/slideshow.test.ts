@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import request from "supertest";
@@ -29,7 +29,7 @@ let admin: ReturnType<typeof request.agent>;
 let outsider: ReturnType<typeof request.agent>;
 
 beforeAll(async () => {
-  mediaRoot = await mkdtemp(join(tmpdir(), "storykeeper-t05-"));
+  mediaRoot = await realpath(await mkdtemp(join(tmpdir(), "storykeeper-t05-")));
   app = createApp(database, { APP_ORIGIN: origin, MEDIA_ROOT: mediaRoot,
     PAIRING_SECRET: randomBytes(32).toString("base64url") });
   const password = randomBytes(24).toString("base64url");
