@@ -5,10 +5,12 @@ import { ListState, Pager } from "@/components/Pager";
 import type { Category, Photo } from "@/lib/api";
 import { memoryMonth } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
+import { useLocale } from "@/lib/locale";
 
 const PAGE_SIZE = 2; // the prototype shows two large photos at a time
 
 export default function PhotosPage() {
+  const { locale, t } = useLocale();
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const [page, setPage] = useState(0);
   const [open, setOpen] = useState<number | null>(null);
@@ -24,20 +26,21 @@ export default function PhotosPage() {
 
   if (open !== null && list[open]) {
     const photo = list[open];
+    const date = memoryMonth(photo.memoryDate, locale);
     return (
       <>
         <h1>{photo.title}</h1>
         <article className="card detail">
           <div className="media-frame"><img src={photo.imageUrl} alt={photo.title} /></div>
           <div className="detail-text">
-            {memoryMonth(photo.memoryDate) && <p className="eyebrow">{memoryMonth(photo.memoryDate)}</p>}
+            {date && <p className="eyebrow">{date}</p>}
             {photo.description && <p>{photo.description}</p>}
           </div>
         </article>
-        <nav className="pager" aria-label="Photos">
-          <button className="btn btn-large" onClick={() => setOpen(open - 1)} disabled={open === 0}>Previous photo</button>
-          <button className="btn btn-large" onClick={() => { setPage(Math.floor(open / PAGE_SIZE)); setOpen(null); }}>Back to My Photos</button>
-          <button className="btn btn-large" onClick={() => setOpen(open + 1)} disabled={open === list.length - 1}>Next photo</button>
+        <nav className="pager" aria-label={t("photos")}>
+          <button className="btn btn-large" onClick={() => setOpen(open - 1)} disabled={open === 0}>{t("previousPhoto")}</button>
+          <button className="btn btn-large" onClick={() => { setPage(Math.floor(open / PAGE_SIZE)); setOpen(null); }}>{t("backToPhotos")}</button>
+          <button className="btn btn-large" onClick={() => setOpen(open + 1)} disabled={open === list.length - 1}>{t("nextPhoto")}</button>
         </nav>
       </>
     );
@@ -46,10 +49,10 @@ export default function PhotosPage() {
   const pages = Math.ceil(list.length / PAGE_SIZE);
   return (
     <>
-      <h1>My Photos</h1>
+      <h1>{t("myPhotos")}</h1>
       {(categories.data?.length ?? 0) > 0 && (
-        <div className="chips" role="group" aria-label="Photo categories">
-          <button className="chip" aria-pressed={categoryId === null} onClick={() => choose(null)}>All</button>
+        <div className="chips" role="group" aria-label={t("photoCategories")}>
+          <button className="chip" aria-pressed={categoryId === null} onClick={() => choose(null)}>{t("all")}</button>
           {categories.data?.map((category) => (
             <button key={category.id} className="chip" aria-pressed={categoryId === category.id} onClick={() => choose(category.id)}>
               {category.name}
@@ -58,7 +61,7 @@ export default function PhotosPage() {
         </div>
       )}
       <ListState loading={photos.loading} error={photos.error} empty={list.length === 0}
-        emptyText={categoryId ? "There are no photos in this group yet." : "There are no photos yet."} />
+        emptyText={categoryId ? t("groupEmpty") : t("tabletPhotosEmpty")} />
       {list.length > 0 && (
         <>
           <div className="grid2">

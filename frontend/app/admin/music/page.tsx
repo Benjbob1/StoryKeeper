@@ -6,8 +6,10 @@ import { Icon } from "@/components/Logo";
 import { api, type Song } from "@/lib/api";
 import { fresh } from "@/lib/format";
 import { useAction, useApi } from "@/lib/useApi";
+import { useLocale } from "@/lib/locale";
 
 export default function MusicPage() {
+  const { t } = useLocale();
   const songs = useApi<Song[]>("/music");
   const [editing, setEditing] = useState<Song | "new" | null>(null);
   const action = useAction();
@@ -16,23 +18,23 @@ export default function MusicPage() {
 
   return (
     <>
-      <PageHead title="Music" text="Familiar songs for the Music page and the slideshow.">
-        <button className="btn btn-primary" onClick={() => setEditing("new")}><Icon name="plus" size={18} /> Add song</button>
+      <PageHead title={t("music")} text={t("musicIntro")}>
+        <button className="btn btn-primary" onClick={() => setEditing("new")}><Icon name="plus" size={18} />{t("addSong")}</button>
       </PageHead>
       <ErrorAlert error={songs.error || action.error} />
-      {songs.loading ? <p className="muted">Loading…</p> : songs.data && (
+      {songs.loading ? <p className="muted">{t("loading")}</p> : songs.data && (
         <section className="card">
-          {songs.data.length === 0 && <p className="muted">No songs yet. Add an MP3 to get started.</p>}
+          {songs.data.length === 0 && <p className="muted">{t("adminMusicEmpty")}</p>}
           {songs.data.map((song) => (
             <div key={song.id} className="list-row" style={{ flexWrap: "wrap" }}>
               {song.thumbnailUrl ? <img className="thumb" src={fresh(song.thumbnailUrl, song.updatedAt)} alt="" /> : <span className="thumb icon-chip" style={{ width: 56, height: 56 }}><Icon name="music" /></span>}
               <div>
                 <strong style={{ color: "var(--navy)" }}>{song.title}</strong>
-                <p className="muted">{song.artist ?? "Unknown artist"}</p>
+                <p className="muted">{song.artist ?? t("unknownArtist")}</p>
               </div>
-              <audio controls preload="none" src={song.audioUrl} aria-label={`Play ${song.title}`} />
-              <button className="btn" onClick={() => setEditing(song)}>Edit</button>
-              <ConfirmButton label="Delete" confirmLabel="Yes, delete" busy={action.busy}
+              <audio controls preload="none" src={song.audioUrl} aria-label={t("playSong", { song: song.title })} />
+              <button className="btn" onClick={() => setEditing(song)}>{t("edit")}</button>
+              <ConfirmButton label={t("delete")} confirmLabel={t("confirmDelete")} busy={action.busy}
                 onConfirm={() => action.run(() => api(`/music/${song.id}`, "DELETE")).then((ok) => ok && songs.reload())} />
             </div>
           ))}
@@ -43,6 +45,7 @@ export default function MusicPage() {
 }
 
 function SongForm({ song, onClose }: { song: Song | null; onClose: () => void }) {
+  const { t } = useLocale();
   const [form, setForm] = useState({ title: song?.title ?? "", artist: song?.artist ?? "" });
   const [audio, setAudio] = useState<File | null>(null);
   const [cover, setCover] = useState<File | null>(null);
@@ -73,30 +76,30 @@ function SongForm({ song, onClose }: { song: Song | null; onClose: () => void })
 
   return (
     <>
-      <PageHead title={song ? `Edit ${song.title}` : "Add a song"} text="MP3 files only. A cover picture makes the song easier to recognise." />
+      <PageHead title={song ? t("editNamed", { name: song.title }) : t("addASong")} text={t("songFormIntro")} />
       <form className="card stack" onSubmit={save} style={{ maxWidth: 720 }}>
         {!song && (
-          <label className="field"><span>MP3 file</span><input className="input" type="file" accept="audio/mpeg,.mp3" required onChange={(e) => pickAudio(e.target.files?.[0] ?? null)} /></label>
+          <label className="field"><span>{t("mp3File")}</span><input className="input" type="file" accept="audio/mpeg,.mp3" required onChange={(e) => pickAudio(e.target.files?.[0] ?? null)} /></label>
         )}
         <div className="form-grid">
-          <label className="field"><span>Title</span><input className="input" required maxLength={200} value={form.title} onChange={set("title")} /></label>
-          <label className="field"><span>Artist (optional)</span><input className="input" maxLength={200} value={form.artist} onChange={set("artist")} /></label>
+          <label className="field"><span>{t("title")}</span><input className="input" required maxLength={200} value={form.title} onChange={set("title")} /></label>
+          <label className="field"><span>{t("artistOptional")}</span><input className="input" maxLength={200} value={form.artist} onChange={set("artist")} /></label>
         </div>
         <label className="field">
-          <span>{song?.coverUrl ? "Replace cover picture (optional)" : "Cover picture (optional)"}</span>
+          <span>{song?.coverUrl ? t("replaceCoverOptional") : t("coverOptional")}</span>
           <input className="input" type="file" accept="image/*" onChange={(e) => setCover(e.target.files?.[0] ?? null)} />
         </label>
         {song?.thumbnailUrl && (
           <div className="row">
-            <img className="thumb" src={fresh(song.thumbnailUrl, song.updatedAt)} alt="Current cover" />
-            <ConfirmButton label="Remove cover" confirmLabel="Yes, remove cover" busy={action.busy}
+            <img className="thumb" src={fresh(song.thumbnailUrl, song.updatedAt)} alt={t("currentCover")} />
+            <ConfirmButton label={t("removeCover")} confirmLabel={t("confirmRemoveCover")} busy={action.busy}
               onConfirm={() => action.run(() => api(`/music/${song.id}/cover`, "DELETE")).then((ok) => ok && onClose())} />
           </div>
         )}
         <ErrorAlert error={action.error} />
         <div className="row">
-          <button className="btn btn-primary" disabled={action.busy}>{song ? "Save changes" : "Upload song"}</button>
-          <button type="button" className="btn" onClick={onClose}>Cancel</button>
+          <button className="btn btn-primary" disabled={action.busy}>{song ? t("saveChanges") : t("uploadSong")}</button>
+          <button type="button" className="btn" onClick={onClose}>{t("cancel")}</button>
         </div>
       </form>
     </>

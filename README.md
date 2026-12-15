@@ -141,6 +141,12 @@ Open http://localhost:5173. The dev server forwards `/api` to the backend on por
 
 Frontend checks, from `frontend`: `npm run typecheck`, `npm run lint`, `npm test` and `npm run build` (writes the static export to `frontend/out/`).
 
+### Language
+
+StoryKeeper starts in English. Choose **English** or **Deutsch** in the sign-in or admin header, or in the tablet footer. The interface updates immediately and the choice is stored in this browser profile's `localStorage` for the current site. Other browsers and tablets can make their own choice. Family names, photo descriptions and other saved content appear as entered. Native file pickers, date pickers and media controls follow the browser or device language.
+
+To add or edit translations, use matching keys in [en.ts](frontend/lib/messages/en.ts) and [de.ts](frontend/lib/messages/de.ts). Keep interpolation placeholders such as `{name}` in both versions and pass their values when calling `t` from `useLocale()`. Missing German entries fall back to English. Run the frontend tests to check the dictionaries.
+
 ## Run the checks
 
 From `backend`, once dependencies and the Prisma client are installed, start the separate test database and migrate it before running tests. Its data is temporary and is cleared when that container stops.

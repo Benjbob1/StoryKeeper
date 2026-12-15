@@ -1,3 +1,6 @@
+import { defaultLocale, translate, type Locale } from "./i18n.ts";
+import type { MessageKey } from "./messages/en.ts";
+
 // Types mirror openapi.yaml components/schemas. Keep them in step with the contract.
 export type Role = "ADMIN" | "DEVICE";
 export interface Identity { role: Role; id: string; familyId: string; familyName: string; displayName: string }
@@ -85,19 +88,33 @@ export async function api<T>(path: string, method = "GET", body?: Body): Promise
   throw failure;
 }
 
-/** Plain-language message for a failed request. */
-export function errorMessage(error: unknown): string {
-  if (!(error instanceof ApiError)) return "Something went wrong. Please try again.";
+const apiMessages: Readonly<Record<string, MessageKey>> = {
+  INVALID_INPUT: "invalidInput",
+  UNAUTHENTICATED: "sessionRequired",
+  FORBIDDEN_ROLE: "forbiddenRole",
+  FORBIDDEN_ORIGIN: "forbiddenOrigin",
+  NOT_FOUND: "unavailableItem",
+  CATEGORY_CONFLICT: "categoryConflict",
+  CONFLICT: "editConflict",
+};
+
+/** Render the error in the current locale, including when a language changes after a request. */
+export function errorMessage(error: unknown, locale: Locale = defaultLocale): string {
+  if (!(error instanceof ApiError)) return translate(locale, "genericError");
   if (error.status === 429) {
     const minutes = error.retryAfter ? Math.ceil(error.retryAfter / 60) : null;
     return minutes
-      ? `Too many attempts. Please wait ${minutes} minute${minutes === 1 ? "" : "s"} and try again.`
-      : "Too many attempts. Please wait a few minutes and try again.";
+      ? translate(locale, minutes === 1 ? "rateLimitOne" : "rateLimitOther", { minutes })
+      : translate(locale, "rateLimit");
   }
-  if (error.code === "UPLOAD_BUSY") return "The upload service is busy. Try again when the current uploads finish.";
-  if (error.status === 413) return "This file is too large.";
-  if (error.status === 415) return "This file type is not supported.";
-  if (error.status === 422) return "This file could not be processed. Try a different file.";
-  if (error.status >= 500) return "StoryKeeper is having trouble right now. Please try again shortly.";
-  return error.message;
+  if (error.code === "INVALID_CREDENTIALS") return translate(locale, "wrongCredentials");
+  if (error.code === "INVALID_LINK_CODE") return translate(locale, "invalidLinkCode");
+  if (error.code === "UPLOAD_BUSY") return translate(locale, "uploadBusy");
+  if (error.status === 0) return translate(locale, "networkError");
+  if (error.status === 413) return translate(locale, "fileTooLarge");
+  if (error.status === 415) return translate(locale, "unsupportedFile");
+  if (error.status === 422) return translate(locale, "unprocessableFile");
+  if (error.status >= 500) return translate(locale, "serverError");
+  if (Object.hasOwn(apiMessages, error.code)) return locale === "en" ? error.message : translate(locale, apiMessages[error.code]);
+  return translate(locale, "requestFailed", { status: error.status });
 }

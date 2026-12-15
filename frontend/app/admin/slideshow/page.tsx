@@ -7,32 +7,34 @@ import { Icon } from "@/components/Logo";
 import { api, type Slideshow, type SlideshowSettings, type Song } from "@/lib/api";
 import { memoryMonth } from "@/lib/format";
 import { useAction, useApi } from "@/lib/useApi";
+import { useLocale } from "@/lib/locale";
 
 export default function SlideshowPage() {
+  const { locale, t } = useLocale();
   const show = useApi<Slideshow>("/slideshow");
   const songs = useApi<Song[]>("/music");
 
   return (
     <>
-      <PageHead title="Slideshow" text="One photograph at a time, in the order the memories happened." />
+      <PageHead title={t("slideshow")} text={t("slideshowIntro")} />
       <ErrorAlert error={show.error || songs.error} />
       <section className="card spread" style={{ background: "var(--sky)" }}>
         <div className="stack" style={{ gap: 6 }}>
-          <p className="eyebrow">The family photo frame</p>
-          <h2>A little closer, one photograph at a time</h2>
-          <p className="muted">Every photo appears, oldest memory first. Photos without a date come last.</p>
+          <p className="eyebrow">{t("photoFrame")}</p>
+          <h2>{t("photoFrameHeading")}</h2>
+          <p className="muted">{t("slideshowOrder")}</p>
         </div>
         <div className="row">
-          <Link href="/admin/photos" className="btn btn-primary"><Icon name="plus" size={18} /> Add photos</Link>
-          <Link href="/tablet/slideshow" className="btn"><Icon name="preview" size={16} /> Preview slideshow</Link>
+          <Link href="/admin/photos" className="btn btn-primary"><Icon name="plus" size={18} />{t("addPhotos")}</Link>
+          <Link href="/tablet/slideshow" className="btn"><Icon name="preview" size={16} />{t("previewSlideshow")}</Link>
         </div>
       </section>
 
-      {show.loading ? <p className="muted">Loading…</p> : show.data && (
+      {show.loading ? <p className="muted">{t("loading")}</p> : show.data && (
         <div className="two-col">
           <section className="card stack">
-            <h2>{show.data.photos.length} photo{show.data.photos.length === 1 ? "" : "s"} in the slideshow</h2>
-            {show.data.photos.length === 0 && <p className="muted">No photos yet. The tablet shows a friendly message until you add some.</p>}
+            <h2>{t(show.data.photos.length === 1 ? "slideshowCountOne" : "slideshowCountOther", { count: show.data.photos.length })}</h2>
+            {show.data.photos.length === 0 && <p className="muted">{t("adminSlideshowEmpty")}</p>}
             <div>
               {show.data.photos.map((photo, i) => (
                 <div key={photo.id} className="list-row">
@@ -40,7 +42,7 @@ export default function SlideshowPage() {
                   <img className="thumb" src={photo.thumbnailUrl} alt="" />
                   <div>
                     <strong style={{ color: "var(--navy)" }}>{photo.title}</strong>
-                    <p className="muted" style={{ fontSize: "0.9rem" }}>{photo.memoryDate ? memoryMonth(photo.memoryDate) : "No date"}</p>
+                    <p className="muted" style={{ fontSize: "0.9rem" }}>{memoryMonth(photo.memoryDate, locale) ?? t("noDate")}</p>
                   </div>
                 </div>
               ))}
@@ -54,6 +56,7 @@ export default function SlideshowPage() {
 }
 
 function SettingsForm({ initial, songs, onSaved }: { initial: SlideshowSettings; songs: Song[]; onSaved: () => void }) {
+  const { t } = useLocale();
   const [settings, setSettings] = useState(initial);
   const [saved, setSaved] = useState(false);
   const action = useAction();
@@ -67,27 +70,27 @@ function SettingsForm({ initial, songs, onSaved }: { initial: SlideshowSettings;
 
   return (
     <form className="card stack" onSubmit={save} onChange={() => setSaved(false)}>
-      <h2>Slideshow settings</h2>
+      <h2>{t("slideshowSettings")}</h2>
       <label className="field">
-        <span>Seconds per photo</span>
+        <span>{t("secondsPerPhoto")}</span>
         <input className="input" type="number" min={1} max={60} required value={settings.displayDuration}
           onChange={(e) => setSettings({ ...settings, displayDuration: e.target.valueAsNumber })} />
       </label>
-      <p className="muted" style={{ fontSize: "0.9rem" }}>Between 1 and 60. The countdown is never shown on the tablet.</p>
+      <p className="muted" style={{ fontSize: "0.9rem" }}>{t("slideshowDuration")}</p>
       <label className="check">
         <input type="checkbox" checked={settings.autoplay} onChange={(e) => setSettings({ ...settings, autoplay: e.target.checked })} />
-        Start playing automatically
+        {t("autoplay")}
       </label>
       <label className="field">
-        <span>Background music</span>
+        <span>{t("backgroundMusic")}</span>
         <select value={settings.backgroundSongId ?? ""} onChange={(e) => setSettings({ ...settings, backgroundSongId: e.target.value || null })}>
-          <option value="">No music</option>
+          <option value="">{t("noMusic")}</option>
           {songs.map((s) => <option key={s.id} value={s.id}>{s.title}{s.artist ? ` – ${s.artist}` : ""}</option>)}
         </select>
       </label>
       <ErrorAlert error={action.error} />
-      {saved && <p className="note" role="status">Saved. The tablet uses these settings next time the slideshow opens.</p>}
-      <button className="btn btn-primary" disabled={action.busy}>Save settings</button>
+      {saved && <p className="note" role="status">{t("slideshowSaved")}</p>}
+      <button className="btn btn-primary" disabled={action.busy}>{t("saveSettings")}</button>
     </form>
   );
 }

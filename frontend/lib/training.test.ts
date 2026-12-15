@@ -25,5 +25,6 @@ test("offers four distinct names including the answer, many times over", () => {
 test("memoryMonth keeps date-only values stable", () => {
   assert.equal(memoryMonth("1972-06-01"), "June 1972");
   assert.equal(memoryMonth("2019-12-31"), "December 2019");
+  assert.equal(memoryMonth("2019-12-31", "de"), "Dezember 2019");
   assert.equal(memoryMonth(null), null);
 });

@@ -54,4 +54,12 @@ test("non-JSON failures, network errors and rate limits become readable errors",
   stubFetch(() => json(429, { error: { code: "RATE_LIMITED", message: "x" } }, { "Retry-After": "120" }));
   const limited = await api("/auth/login", "POST", { json: {} }).catch((e: unknown) => e);
   assert.equal(errorMessage(limited), "Too many attempts. Please wait 2 minutes and try again.");
+  assert.equal(errorMessage(limited, "de"), "Zu viele Versuche. Warten Sie 2 Minuten und versuchen Sie es erneut.");
+});
+
+test("localizes known errors and uses a safe localized fallback for unknown codes", () => {
+  const conflict = new ApiError(409, "CATEGORY_CONFLICT", "Category name already exists.");
+  assert.equal(errorMessage(conflict, "en"), "Category name already exists.");
+  assert.equal(errorMessage(conflict, "de"), "Es gibt bereits eine Kategorie mit diesem Namen.");
+  assert.equal(errorMessage(new ApiError(400, "UNKNOWN", "Untranslated server text"), "de"), "Die Anfrage ist fehlgeschlagen (HTTP 400).");
 });
