@@ -5,10 +5,12 @@ import { ListState, Pager } from "@/components/Pager";
 import type { FamilyMember } from "@/lib/api";
 import { fresh } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
+import { useLocale } from "@/lib/locale";
 
 const PAGE_SIZE = 2;
 
 export default function FamilyPage() {
+  const { t } = useLocale();
   const [page, setPage] = useState(0);
   const [open, setOpen] = useState<number | null>(null);
   const family = useApi<FamilyMember[]>("/family");
@@ -20,16 +22,16 @@ export default function FamilyPage() {
       <>
         <h1>{member.name}</h1>
         <article className="card detail">
-          <div className="media-frame"><img src={fresh(member.imageUrl, member.updatedAt)} alt={`Portrait of ${member.name}`} style={{ objectFit: "cover" }} /></div>
+          <div className="media-frame"><img src={fresh(member.imageUrl, member.updatedAt)} alt={t("portraitOf", { name: member.name })} style={{ objectFit: "cover" }} /></div>
           <div className="detail-text">
             <p className="eyebrow">{member.relationship}</p>
             {member.description && <p>{member.description}</p>}
           </div>
         </article>
-        <nav className="pager" aria-label="Family">
-          <button className="btn btn-large" onClick={() => setOpen(open - 1)} disabled={open === 0}>Previous person</button>
-          <button className="btn btn-large" onClick={() => { setPage(Math.floor(open / PAGE_SIZE)); setOpen(null); }}>Back to My Family</button>
-          <button className="btn btn-large" onClick={() => setOpen(open + 1)} disabled={open === list.length - 1}>Next person</button>
+        <nav className="pager" aria-label={t("family")}>
+          <button className="btn btn-large" onClick={() => setOpen(open - 1)} disabled={open === 0}>{t("previousPerson")}</button>
+          <button className="btn btn-large" onClick={() => { setPage(Math.floor(open / PAGE_SIZE)); setOpen(null); }}>{t("backToFamily")}</button>
+          <button className="btn btn-large" onClick={() => setOpen(open + 1)} disabled={open === list.length - 1}>{t("nextPerson")}</button>
         </nav>
       </>
     );
@@ -37,8 +39,8 @@ export default function FamilyPage() {
 
   return (
     <>
-      <h1>My Family</h1>
-      <ListState loading={family.loading} error={family.error} empty={list.length === 0} emptyText="There are no family members yet." />
+      <h1>{t("myFamily")}</h1>
+      <ListState loading={family.loading} error={family.error} empty={list.length === 0} emptyText={t("tabletFamilyEmpty")} />
       {list.length > 0 && (
         <>
           <div className="grid2">

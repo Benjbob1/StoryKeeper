@@ -2,21 +2,24 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { LanguageSelector } from "@/components/LanguageSelector";
 import { HeartIcon, Icon, Logo } from "@/components/Logo";
 import { SessionStatus } from "@/components/SessionStatus";
 import { useRequiredIdentity, useSession } from "@/lib/session";
+import { useLocale } from "@/lib/locale";
 
 const nav = [
-  { href: "/admin", label: "Dashboard", icon: "dashboard" },
-  { href: "/admin/photos", label: "Photos", icon: "photo" },
-  { href: "/admin/family", label: "Family members", icon: "family" },
-  { href: "/admin/music", label: "Music", icon: "music" },
-  { href: "/admin/slideshow", label: "Slideshow", icon: "slideshow" },
-  { href: "/admin/devices", label: "Tablets", icon: "tablet" },
-  { href: "/tablet", label: "Preview as viewer", icon: "preview" },
+  { href: "/admin", label: "dashboard", icon: "dashboard" },
+  { href: "/admin/photos", label: "photos", icon: "photo" },
+  { href: "/admin/family", label: "familyMembers", icon: "family" },
+  { href: "/admin/music", label: "music", icon: "music" },
+  { href: "/admin/slideshow", label: "slideshow", icon: "slideshow" },
+  { href: "/admin/devices", label: "tablets", icon: "tablet" },
+  { href: "/tablet", label: "previewViewer", icon: "preview" },
 ] as const;
 
 export default function AdminLayout({ children }: LayoutProps<"/admin">) {
+  const { t } = useLocale();
   const identity = useRequiredIdentity(["ADMIN"]);
   const { signOut } = useSession();
   const pathname = usePathname().replace(/\/$/, "") || "/";
@@ -33,28 +36,29 @@ export default function AdminLayout({ children }: LayoutProps<"/admin">) {
               <span>
                 <strong style={{ color: "var(--navy)" }}>{identity.displayName}</strong>
                 <br />
-                <span className="muted" style={{ fontSize: "0.85rem" }}>Family administrator</span>
+                <span className="muted" style={{ fontSize: "0.85rem" }}>{t("familyAdmin")}</span>
               </span>
             </div>
-            <button className="btn" onClick={() => void signOut()}>Log out</button>
+            <LanguageSelector />
+            <button className="btn" onClick={() => void signOut()}>{t("logOut")}</button>
           </div>
         </div>
       </header>
       <div className="admin">
-        <nav className="sidebar" aria-label="Admin">
+        <nav className="sidebar" aria-label={t("admin")}>
           <div className="caring">
-            <span className="eyebrow">Caring for</span>
+            <span className="eyebrow">{t("caringFor")}</span>
             <strong><span className="row" style={{ gap: 6, flexWrap: "nowrap" }}><HeartIcon size={18} /> {identity.familyName}</span></strong>
           </div>
           {nav.map((item) => (
             <Link key={item.href} href={item.href} className="nav-link" aria-current={pathname === item.href ? "page" : undefined}>
-              <Icon name={item.icon} /> {item.label}
+              <Icon name={item.icon} /> {t(item.label)}
             </Link>
           ))}
           <div className="sidebar-note">
             <HeartIcon size={18} />
-            <strong>Little moments. Lasting love.</strong>
-            <p>Every photo and face you add helps keep {identity.familyName}&rsquo;s story close.</p>
+            <strong>{t("sidebarHeading")}</strong>
+            <p>{t("sidebarCopy", { family: identity.familyName })}</p>
           </div>
         </nav>
         <main className="admin-main">{children}</main>

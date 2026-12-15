@@ -6,8 +6,10 @@ import type { FamilyMember } from "@/lib/api";
 import { makeQuestion, type Question } from "@/lib/training";
 import { fresh } from "@/lib/format";
 import { useApi } from "@/lib/useApi";
+import { useLocale } from "@/lib/locale";
 
 export default function TrainingPage() {
+  const { t } = useLocale();
   const family = useApi<FamilyMember[]>("/family");
   const [question, setQuestion] = useState<{ source: FamilyMember[]; value: Question<FamilyMember> | null } | null>(null);
   const [picked, setPicked] = useState<string | null>(null); // a chosen name, or "" for "Show me"
@@ -20,9 +22,9 @@ export default function TrainingPage() {
   if (!members || !current?.value) {
     return (
       <>
-        <h1>Memory Training</h1>
+        <h1>{t("training")}</h1>
         <ListState loading={family.loading} error={family.error} empty={!!members}
-          emptyText="Memory Training needs at least four family members with different names. Ask your family to add more people." />
+          emptyText={t("trainingMinTablet")} />
       </>
     );
   }
@@ -33,25 +35,25 @@ export default function TrainingPage() {
     setPicked(null);
   };
   const feedback = picked === null
-    ? "Take your time. There is no hurry."
+    ? t("trainingTakeTime")
     : picked === answer.name.trim()
-      ? `Yes, this is ${answer.name}. A lovely familiar face.`
-      : `This is ${answer.name}, ${answer.relationship}.`;
+      ? t("trainingCorrect", { name: answer.name })
+      : t("trainingAnswer", { name: answer.name, relationship: answer.relationship });
 
   return (
     <>
-      <h1>Memory Training</h1>
-      <p className="center" style={{ minHeight: 0, fontSize: "1.25rem" }}>Do you remember who this is?</p>
-      <div className="portrait"><img src={fresh(answer.imageUrl, answer.updatedAt)} alt="A family member's portrait" /></div>
+      <h1>{t("training")}</h1>
+      <p className="center" style={{ minHeight: 0, fontSize: "1.25rem" }}>{t("trainingQuestion")}</p>
+      <div className="portrait"><img src={fresh(answer.imageUrl, answer.updatedAt)} alt={t("trainingPortrait")} /></div>
       <div className="choices">
         {choices.map((name) => (
           <button key={name} className="btn btn-large choice" aria-pressed={picked === name} onClick={() => setPicked(name)}>{name}</button>
         ))}
-        <button className="btn btn-large choice" aria-pressed={picked === ""} onClick={() => setPicked("")}>Show me</button>
+        <button className="btn btn-large choice" aria-pressed={picked === ""} onClick={() => setPicked("")}>{t("showMe")}</button>
       </div>
       <div className="note spread">
         <p aria-live="polite" style={{ fontSize: "1.15rem" }}>{feedback}</p>
-        <button className="btn btn-primary btn-large" onClick={next}>Next photo</button>
+        <button className="btn btn-primary btn-large" onClick={next}>{t("nextPhoto")}</button>
       </div>
     </>
   );

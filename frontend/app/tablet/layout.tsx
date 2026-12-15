@@ -3,11 +3,14 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useRef } from "react";
+import { LanguageSelector } from "@/components/LanguageSelector";
 import { HomeIcon, Logo } from "@/components/Logo";
 import { SessionStatus } from "@/components/SessionStatus";
 import { useRequiredIdentity, useSession } from "@/lib/session";
+import { useLocale } from "@/lib/locale";
 
 export default function TabletLayout({ children }: LayoutProps<"/tablet">) {
+  const { t } = useLocale();
   // Admins see the same pages as a preview.
   const identity = useRequiredIdentity(["DEVICE", "ADMIN"]);
   const { signOut } = useSession();
@@ -22,29 +25,30 @@ export default function TabletLayout({ children }: LayoutProps<"/tablet">) {
         <div className="header-inner">
           <Logo href="/tablet" />
           <div className="row">
-            {identity.role === "ADMIN" && <span className="badge">Preview</span>}
+            {identity.role === "ADMIN" && <span className="badge">{t("preview")}</span>}
             {!atHome && (
-              <Link href="/tablet" className="btn btn-primary btn-large"><HomeIcon /> Home</Link>
+              <Link href="/tablet" className="btn btn-primary btn-large"><HomeIcon />{t("home")}</Link>
             )}
           </div>
         </div>
       </header>
       <main className="tablet-main">{children}</main>
       <footer className="tablet-footer">
+        <LanguageSelector />
         {identity.role === "ADMIN" ? (
-          <Link href="/admin" className="btn">Back to admin</Link>
+          <Link href="/admin" className="btn">{t("backToAdmin")}</Link>
         ) : (
-          <button className="btn-link" onClick={() => dialog.current?.showModal()}>Sign out</button>
+          <button className="btn-link" onClick={() => dialog.current?.showModal()}>{t("signOut")}</button>
         )}
       </footer>
       <dialog ref={dialog} aria-labelledby="signout-title">
         <div className="stack" style={{ gap: 20 }}>
-          <h2 id="signout-title">Would you like to sign out?</h2>
-          <p>You can stay here and keep enjoying your memories.</p>
-          <p className="muted">After signing out, this tablet needs a new code from the family administrator.</p>
+          <h2 id="signout-title">{t("signOutQuestion")}</h2>
+          <p>{t("stayAndEnjoy")}</p>
+          <p className="muted">{t("signOutExplanation")}</p>
           <div className="row">
-            <button className="btn btn-primary btn-large" autoFocus onClick={() => dialog.current?.close()}>Stay here</button>
-            <button className="btn" onClick={() => { dialog.current?.close(); void signOut(); }}>Yes, sign out</button>
+            <button className="btn btn-primary btn-large" autoFocus onClick={() => dialog.current?.close()}>{t("stayHere")}</button>
+            <button className="btn" onClick={() => { dialog.current?.close(); void signOut(); }}>{t("confirmSignOut")}</button>
           </div>
         </div>
       </dialog>

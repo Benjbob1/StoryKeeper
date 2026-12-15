@@ -5,8 +5,10 @@ import { PauseIcon, PlayIcon } from "@/components/Logo";
 import { ListState } from "@/components/Pager";
 import type { Slideshow, Song } from "@/lib/api";
 import { useApi } from "@/lib/useApi";
+import { useLocale } from "@/lib/locale";
 
 export default function SlideshowPage() {
+  const { t } = useLocale();
   const show = useApi<Slideshow>("/slideshow");
   const settings = show.data?.settings;
   const photos = show.data?.photos ?? [];
@@ -39,8 +41,8 @@ export default function SlideshowPage() {
   if (show.loading || show.error || count === 0) {
     return (
       <>
-        <h1>Slideshow</h1>
-        <ListState loading={show.loading} error={show.error} empty={count === 0} emptyText="There are no photos for the slideshow yet." />
+        <h1>{t("slideshow")}</h1>
+        <ListState loading={show.loading} error={show.error} empty={count === 0} emptyText={t("tabletSlideshowEmpty")} />
       </>
     );
   }
@@ -48,20 +50,20 @@ export default function SlideshowPage() {
   const photo = photos[index % count];
   return (
     <>
-      <h1 className="sr-only">Slideshow</h1>
+      <h1 className="sr-only">{t("slideshow")}</h1>
       <div className="slide"><img src={photo.imageUrl} alt={photo.title} /></div>
       {musicBlocked && !paused && (
         <p className="note row" role="status" style={{ justifyContent: "space-between" }}>
-          The music is ready.
-          <button className="btn btn-primary" onClick={() => audio.current?.play().then(() => setMusicBlocked(false), () => {})}><PlayIcon /> Play music</button>
+          {t("musicReady")}
+          <button className="btn btn-primary" onClick={() => audio.current?.play().then(() => setMusicBlocked(false), () => {})}><PlayIcon />{t("playMusic")}</button>
         </p>
       )}
       <div className="controls">
-        <button className="btn btn-primary btn-large" onClick={() => go(-1)} disabled={count < 2}>← Previous</button>
-        <button className="btn btn-navy btn-large" onClick={() => setPausedChoice(!paused)}>{paused ? <><PlayIcon /> Play</> : <><PauseIcon /> Pause</>}</button>
-        <button className="btn btn-primary btn-large" onClick={() => go(1)} disabled={count < 2}>Next →</button>
+        <button className="btn btn-primary btn-large" onClick={() => go(-1)} disabled={count < 2}>{t("previous")}</button>
+        <button className="btn btn-navy btn-large" onClick={() => setPausedChoice(!paused)}>{paused ? <><PlayIcon />{t("play")}</> : <><PauseIcon />{t("pause")}</>}</button>
+        <button className="btn btn-primary btn-large" onClick={() => go(1)} disabled={count < 2}>{t("next")}</button>
       </div>
-      <p className="sr-only" aria-live="polite">Photo {index % count + 1} of {count}: {photo.title}</p>
+      <p className="sr-only" aria-live="polite">{t("slideProgress", { index: index % count + 1, count, title: photo.title })}</p>
       {songUrl && <audio ref={audio} src={songUrl} loop preload="auto" />}
     </>
   );

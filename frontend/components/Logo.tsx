@@ -1,8 +1,12 @@
+"use client";
+
 import Link from "next/link";
+import { useLocale } from "@/lib/locale";
 
 export function Logo({ href = "/" }: { href?: string }) {
+  const { t } = useLocale();
   return (
-    <Link href={href} className="logo" aria-label="StoryKeeper home">
+    <Link href={href} className="logo" aria-label={t("storyKeeperHome")}>
       <svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true">
         <path d="M4 12c6-2 12-1 17 3v25c-5-4-11-5-17-3z" fill="#2f6f9f" />
         <path d="M40 12c-6-2-12-1-17 3v25c5-4 11-5 17-3z" fill="#7fb3d5" />
@@ -11,7 +15,7 @@ export function Logo({ href = "/" }: { href?: string }) {
       <span>
         <span className="logo-name">Story<span>Keeper</span></span>
         <br />
-        <span className="logo-tag">Keeping Memories Alive</span>
+        <span className="logo-tag">{t("logoTag")}</span>
       </span>
     </Link>
   );
