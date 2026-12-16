@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { createApp } from "./app.ts";
 import { loadLocalEnv, readConfig } from "./config.ts";
 import { createDatabase } from "./db.ts";
-import { linkCodeLifetime } from "./modules/auth/service.ts";
+import { linkCodeLifetime, validateDemoPairing } from "./modules/auth/service.ts";
 import { LocalStorage } from "./storage/local.ts";
 
 loadLocalEnv();
@@ -19,6 +19,7 @@ try {
 // The combined Docker image copies the Next.js static export here; without it the server is API-only.
 const frontendDir = resolve("public");
 const database = createDatabase(config.DATABASE_URL);
+await validateDemoPairing(database, config);
 const server = createApp(database, config, storage, existsSync(resolve(frontendDir, "index.html")) ? frontendDir : undefined).listen(config.PORT, "0.0.0.0", () => {
   console.log(`StoryKeeper listening on port ${config.PORT}.`);
 });

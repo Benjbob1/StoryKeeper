@@ -46,6 +46,8 @@ services:
       DATABASE_URL: postgresql://storykeeper:${POSTGRES_PASSWORD:?Set a local POSTGRES_PASSWORD in backend/.env}@db:5432/storykeeper
       MEDIA_ROOT: /data/media
       PAIRING_SECRET: ${PAIRING_SECRET:-}
+      DEMO_PAIRING_CODE: ${DEMO_PAIRING_CODE:-}
+      DEMO_FAMILY_ID: ${DEMO_FAMILY_ID:-}
     ports:
       - "127.0.0.1:${PORT:-3000}:3000"
     volumes:

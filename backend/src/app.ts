@@ -15,7 +15,7 @@ import { LocalStorage } from "./storage/local.ts";
 
 export function createApp(
   database: PrismaClient,
-  config: Pick<ReturnType<typeof readConfig>, "APP_ORIGIN" | "PAIRING_SECRET" | "MEDIA_ROOT">,
+  config: Pick<ReturnType<typeof readConfig>, "APP_ORIGIN" | "PAIRING_SECRET" | "MEDIA_ROOT" | "demoPairing">,
   storage = new LocalStorage(config.MEDIA_ROOT),
   frontendDir?: string,
 ) {

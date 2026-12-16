@@ -53,6 +53,17 @@ Open `backend/backend.http`, choose **Run with → local**, and run the blocks i
 
 In the same-origin frontend, a `401` from a protected request means the session is no longer usable. Stop showing private content and send one bodyless `POST /api/auth/logout`. Both `204` and `401` are signed-out outcomes. A `401` clears the cookie when a well-formed stale token was present. The admin can then sign in again, or the tablet can enter a current unused code issued by an admin. The browser manages the HttpOnly cookie. A stale cookie left in place can cause login to return `401` and pairing to return `400` even with otherwise valid inputs.
 
+### Reusable pairing for a presentation
+
+Demo pairing is off by default. Enable it only for the presentation. Each attendee who enters the same eight-digit code in **Set up this tablet** gets a separate read-only device and session for the configured family. Pairing uses the existing per-IP and global limits, including when attendees share an ingress IP.
+
+1. Prepare a dedicated demo family. Run the existing seed with a unique demo admin email and password on a fresh demo database, or use the seeded **StoryKeeper Demo Family** if it is already reserved for public demos. The seed reuses its fixed family ID and preserves existing content. If that family contains private data, use a separate demo database. Upload only fictional or explicitly public material, including photos, portraits, descriptions, and music, and review it in **Preview as viewer** before sharing the code. See the [Railway seed instructions](backend/RAILWAY.md#seed-the-demo-once).
+2. Sign in as that family's admin and open `/api/auth/me` on the same origin in the same browser profile. Confirm `data.familyName`, then copy `data.familyId` (a UUID). Keep that admin profile separate from the profiles used to pair tablets.
+3. Set `DEMO_FAMILY_ID` to that UUID and `DEMO_PAIRING_CODE` to a randomly chosen string of exactly eight ASCII digits. Preserve any leading zeroes. For a local backend, set both in `backend/.env` and restart. For the local Compose app, set both in `backend/.env` and apply the updated environment with `docker compose --env-file .env --profile app up -d app` from `backend`. On Railway, set both as runtime variables on the backend app service in the intended environment and apply the deployment after approval. Keep the code out of source, logs, and build settings.
+4. Confirm `/api/health` is ready and pair from two separate browser profiles before sharing the code. Startup rejects incomplete or malformed settings, an unknown family ID, or a code matching an unexpired regular pairing code. If there is a collision, choose another code. Regular pairing codes still expire after 10 minutes and can be used once.
+
+After the presentation, remove both variables (or leave both empty) and apply the configuration again so new demo pairings stop. Existing tablet sessions can last up to 180 days. Sign in as the demo family admin and disconnect the presentation devices under **Tablets**. The app lists demo devices alongside regular devices, so use recognizable tablet names or disconnect every active tablet in a family reserved solely for the event. The API equivalent is `GET /api/devices` followed by `DELETE /api/devices/{id}` for each device being disconnected. Verify that a disconnected tablet receives `401` on its next protected request.
+
 ### Try photos and categories in IntelliJ IDEA
 
 Generate a fictional image from `backend`. The requests load it from the ignored `uploads/` directory.

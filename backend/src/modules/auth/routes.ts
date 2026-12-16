@@ -3,7 +3,7 @@ import type { CookieOptions, ErrorRequestHandler, RequestHandler } from "express
 import { rateLimit } from "express-rate-limit";
 import type { Options } from "express-rate-limit";
 import { z } from "zod";
-import type { readConfig } from "../../config.ts";
+import { pairingCode, type readConfig } from "../../config.ts";
 import type { PrismaClient } from "../../generated/prisma/client.ts";
 import { HttpError } from "../../middleware/errors.ts";
 import { parseJson, requireEmptyBody, textField } from "../../middleware/input.ts";
@@ -16,7 +16,7 @@ const loginInput = z.strictObject({
 });
 
 const pairInput = z.strictObject({
-  code: z.string().length(8).regex(/^[0-9]{8}$/),
+  code: pairingCode,
   name: textField(120, true).default("Tablet"),
 });
 
@@ -35,7 +35,7 @@ function authLimit(limit: number, keyGenerator?: Options["keyGenerator"]) {
 
 export function authRoutes(
   database: PrismaClient,
-  config: Pick<ReturnType<typeof readConfig>, "APP_ORIGIN" | "PAIRING_SECRET">,
+  config: Pick<ReturnType<typeof readConfig>, "APP_ORIGIN" | "PAIRING_SECRET" | "demoPairing">,
   requireSession: RequestHandler,
 ) {
   const router = Router();
@@ -69,13 +69,13 @@ export function authRoutes(
   router.post("/link-codes", requireSession, requireAdmin, authLimit(10, (request) => authenticated(request).identity.id),
     requireEmptyBody, async (request, response) => {
       const { id, familyId } = authenticated(request).identity;
-      const linkCode = await createLinkCode(database, config.PAIRING_SECRET, id, familyId);
+      const linkCode = await createLinkCode(database, config, id, familyId);
       response.status(201).json({ data: linkCode });
     });
 
   router.post("/pair", authLimit(10), authLimit(100, () => "all-pairing-requests"), parseJson, async (request, response) => {
     const { code, name } = pairInput.parse(request.body);
-    const result = await pair(database, config.PAIRING_SECRET, code, name, requestTokenHash(request));
+    const result = await pair(database, config, code, name, requestTokenHash(request));
     response.cookie(sessionCookie, result.session.token, { ...cookie, expires: result.session.expiresAt });
     response.status(201).json({ data: result.identity });
   });

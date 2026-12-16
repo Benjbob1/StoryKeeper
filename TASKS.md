@@ -62,9 +62,9 @@ The frontend lives in `frontend/`: Next.js (App Router) with strict TypeScript, 
 - [x] Serve the static export from Express after API routes (backend change, so it needs approval within T06). Covered by T06 acceptance.
 - Done: `createApp` serves the export from `backend/public` when it exists (API routes first, JSON 404s kept for `/api`, the export's `404.html` for unknown pages, CSP allows the export's inline scripts). The root `Dockerfile` builds frontend and backend into one image and `compose.yaml` uses it for the local Docker demo. Verified with backend tests and the combined container in Chrome. Switching Railway to the root build is part of the separate GitHub deployment (see backend/RAILWAY.md).
 
-## F06 English and German localisation
+## F06 English and German localization
 
-- [x] Localise sign-in, pairing, admin and tablet screens, with English as the default. Keep the language preference in browser storage and apply it immediately across the UI.
+- [x] Localize sign-in, pairing, admin and tablet screens, with English as the default. Keep the language preference in browser storage and apply it immediately across the UI.
 - Verified with the frontend test suite and the production static export in Edge using fictional API responses. Checked independent profiles, refresh persistence, validation and error messages, and layouts at 320 px and 768 px. The physical tablet and deployed environment checks remain part of T06 and T07.
 
 ## Design vs. contract (decided by PROJECT.md precedence)

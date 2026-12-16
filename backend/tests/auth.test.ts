@@ -5,13 +5,15 @@ import { setTimeout as delay } from "node:timers/promises";
 import * as argon2 from "argon2";
 import request from "supertest";
 import type { Response } from "supertest";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { DemoPasswordError, seedDemo } from "../prisma/demo.ts";
 import { createApp } from "../src/app.ts";
 import { databaseUrl, loadLocalEnv, readConfig } from "../src/config.ts";
 import { createDatabase } from "../src/db.ts";
 import type { Prisma } from "../src/generated/prisma/client.ts";
-import { pair } from "../src/modules/auth/service.ts";
+import { pair, validateDemoPairing } from "../src/modules/auth/service.ts";
+
+vi.mock("node:crypto", { spy: true });
 
 loadLocalEnv();
 const testUrl = databaseUrl.safeParse(process.env.TEST_DATABASE_URL);
@@ -386,7 +388,7 @@ describe("tablet pairing and permissions", () => {
     const countBefore = await database.session.count({ where: familySessions });
     const devicesBefore = await database.device.count({ where: { familyId: familyA } });
     // Call the service directly to induce a real database write failure after the code claim.
-    await expect(pair(database, config.PAIRING_SECRET, code, "x".repeat(121), tokenHash(adminSession.cookie)))
+    await expect(pair(database, config, code, "x".repeat(121), tokenHash(adminSession.cookie)))
       .rejects.toMatchObject({ code: "P2000" });
     expect(await database.session.count({ where: familySessions })).toBe(countBefore);
     expect(await database.device.count({ where: { familyId: familyA } })).toBe(devicesBefore);
@@ -442,6 +444,110 @@ describe("tablet pairing and permissions", () => {
 
     await database.device.update({ where: { id: second.id }, data: { revokedAt: new Date() } });
     await second.agent.get("/api/auth/me").expect(401);
+  });
+});
+
+describe("optional demo pairing", () => {
+  const demoCode = randomInt(10_000_000).toString().padStart(8, "0");
+  const environment = { ...config, DATABASE_URL: testUrl.data, NODE_ENV: "test" };
+  const demoEnvironment = { ...environment, DEMO_PAIRING_CODE: demoCode, DEMO_FAMILY_ID: familyB };
+
+  it("pairs separate tablets with the same code and grants only read access to the demo family", async () => {
+    const demoConfig = readConfig(demoEnvironment);
+    await validateDemoPairing(database, demoConfig);
+    app = createApp(database, demoConfig);
+    const [first, second] = await Promise.all([tablet(demoCode, "Presentation One"), tablet(demoCode, "Presentation Two")]);
+    expect(first.id).not.toBe(second.id);
+    expect(first.cookie).not.toBe(second.cookie);
+    const categories = await database.category.findMany({ where: { familyId: familyB }, select: { id: true, name: true } });
+    const privateCategory = await database.category.findFirstOrThrow({ where: { familyId: familyA } });
+
+    for (const device of [first, second]) {
+      expect(device.response.body).toEqual({ data: {
+        role: "DEVICE", id: device.id, familyId: familyB, familyName: "Fixture Family B", displayName: expect.any(String),
+      } });
+      expect(cookieParts(device.response).attributes).toEqual(expect.arrayContaining(["HttpOnly", "SameSite=Lax", "Path=/api"]));
+      expect(await database.session.findUniqueOrThrow({ where: { tokenHash: tokenHash(device.cookie) } }))
+        .toMatchObject({ deviceId: device.id, adminId: null });
+      await device.agent.get("/api/auth/me").expect(200, device.response.body);
+      const { body } = await device.agent.get("/api/categories").expect(200);
+      expect(body.data).toHaveLength(categories.length);
+      expect(body.data).toEqual(expect.arrayContaining(categories.map((category) => expect.objectContaining(category))));
+      await device.agent.get(`/api/categories/${privateCategory.id}`).expect(404);
+      await device.agent.post("/api/categories").set("Origin", origin).send({ name: "Forbidden fixture" }).expect(403);
+      await device.agent.get("/api/devices").expect(403);
+    }
+    expect(await database.device.count({ where: { id: { in: [first.id, second.id] }, familyId: familyB } })).toBe(2);
+    const demoAdmin = await admin(emailB);
+    await demoAdmin.agent.delete(`/api/devices/${first.id}`).set("Origin", origin).expect(204);
+    await first.agent.get("/api/auth/me").expect(401);
+    await second.agent.get("/api/auth/me").expect(200);
+
+    const devicesBefore = await database.device.count({ where: { familyId: familyB } });
+    await first.agent.post("/api/auth/pair").set("Origin", origin).send({ code: demoCode }).expect(400, invalidCode);
+    expect(await database.device.count({ where: { familyId: familyB } })).toBe(devicesBefore);
+    await first.agent.post("/api/auth/logout").set("Origin", origin).expect(401);
+    await first.agent.post("/api/auth/pair").set("Origin", origin).send({ code: demoCode }).expect(201);
+  });
+
+  it("rejects demo pairing by default and with both settings left blank", async () => {
+    for (const settings of [environment, { ...environment, DEMO_PAIRING_CODE: "", DEMO_FAMILY_ID: "" }]) {
+      const disabledConfig = readConfig(settings);
+      expect(disabledConfig.demoPairing).toBeUndefined();
+      await request(createApp(database, disabledConfig)).post("/api/auth/pair").set("Origin", origin)
+        .send({ code: demoCode }).expect(400, invalidCode);
+    }
+  });
+
+  it("rejects incomplete or malformed settings without revealing their values", () => {
+    const badCode = `${demoCode}\n`;
+    for (const [settings, key] of [
+      [{ DEMO_PAIRING_CODE: demoCode }, "DEMO_FAMILY_ID"],
+      [{ DEMO_FAMILY_ID: familyB }, "DEMO_PAIRING_CODE"],
+      [{ DEMO_PAIRING_CODE: badCode, DEMO_FAMILY_ID: familyB }, "DEMO_PAIRING_CODE"],
+      [{ DEMO_PAIRING_CODE: demoCode, DEMO_FAMILY_ID: "fixture-invalid-uuid" }, "DEMO_FAMILY_ID"],
+    ] as const) {
+      expect(() => readConfig({ ...environment, ...settings }))
+        .toThrow(new Error(`Missing or invalid backend configuration (${key}).`));
+    }
+  });
+
+  it("rejects configuration for a family that does not exist", async () => {
+    const missingFamily = readConfig({ ...demoEnvironment, DEMO_FAMILY_ID: randomUUID() });
+    await expect(validateDemoPairing(database, missingFamily)).rejects
+      .toThrow(new Error("DEMO_FAMILY_ID does not identify an existing family."));
+    await request(createApp(database, missingFamily)).post("/api/auth/pair").set("Origin", origin)
+      .send({ code: demoCode }).expect(400, invalidCode);
+  });
+
+  it("rejects a collision with an existing regular code without claiming it", async () => {
+    const regularAdmin = await admin();
+    const { code } = await issueCode(regularAdmin.agent);
+    const collision = readConfig({ ...demoEnvironment, DEMO_PAIRING_CODE: code });
+    await expect(validateDemoPairing(database, collision)).rejects
+      .toThrow(new Error("DEMO_PAIRING_CODE conflicts with an unexpired regular pairing code."));
+    await request(createApp(database, collision)).post("/api/auth/pair").set("Origin", origin)
+      .send({ code }).expect(400, invalidCode);
+    expect((await database.linkCode.findUniqueOrThrow({ where: { codeHash: codeHash(code) } })).usedAt).toBeNull();
+  });
+
+  it("skips the demo code when generating a regular code and permits one regular redemption", async () => {
+    app = createApp(database, readConfig(demoEnvironment));
+    const regularAdmin = await admin();
+    const randomCode = vi.mocked(randomInt).mockImplementationOnce(() => Number(demoCode));
+    let code: string;
+    try {
+      randomCode.mockClear();
+      ({ code } = await issueCode(regularAdmin.agent));
+      expect(randomCode.mock.calls.length).toBeGreaterThanOrEqual(2);
+      expect(code).not.toBe(demoCode);
+    } finally {
+      randomCode.mockReset();
+    }
+    const device = await tablet(code);
+    expect(device.response.body.data.familyId).toBe(familyA);
+    await request(app).post("/api/auth/pair").set("Origin", origin).send({ code }).expect(400, invalidCode);
+    expect((await tablet(demoCode)).response.body.data.familyId).toBe(familyB);
   });
 });
 
